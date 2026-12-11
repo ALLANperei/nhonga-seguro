@@ -1,103 +1,69 @@
-import Image from "next/image";
+import Link from "next/link";
+import { ButtonLink, Card } from "@/components/ui";
+import { leafCategories } from "@/server/listings";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+const steps = [
+  ["Inicie a Nhonga", "Como comprador ou vendedor, convide a outra parte pelo nome de utilizador, telefone ou link seguro."],
+  ["Feche o acordo", "Preço, prazos e condições ficam escritos. Cada alteração cria uma nova versão que as duas partes aceitam."],
+  ["Pague e aguarde a verificação", "Paga por M-Pesa, e-Mola ou M-Cash e envia o comprovativo. Só a equipa Nhonga confirma o pagamento."],
+  ["Receba e confirme", "O vendedor entrega com provas. Depois da sua confirmação, o valor é libertado ao vendedor."],
+];
+
+export default async function Home() {
+  const groups = await leafCategories();
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
-
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+    <main>
+      <section className="bg-[radial-gradient(60%_60%_at_85%_0%,var(--color-burgundy)_0%,var(--color-ink-950)_70%)]">
+        <div className="mx-auto max-w-6xl px-5 pb-24 pt-16 sm:pt-24">
+          <p className="mb-4 text-[13px] font-bold uppercase tracking-[0.14em] text-brand-bright">Transações digitais seguras em Moçambique</p>
+          <h1 className="max-w-3xl text-[clamp(40px,7vw,68px)] font-extrabold leading-[1.02] tracking-[-0.035em]">
+            Negocie com confiança.<br /><span className="text-brand-bright">Transacione com segurança.</span>
+          </h1>
+          <p className="mt-6 max-w-xl text-lg leading-relaxed text-snow">
+            A Nhonga junta compradores e vendedores que não se conhecem numa sala privada: acordo escrito, pagamento verificado, entrega com provas e apoio em caso de disputa.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <ButtonLink href="/registar" className="px-6 py-4 text-base">Criar conta</ButtonLink>
+            <ButtonLink href="/marketplace" variant="secondary" className="px-6 py-4 text-base">Explorar marketplace</ButtonLink>
+          </div>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+      </section>
+
+      <section id="como-funciona" className="border-t border-ink-800 py-20">
+        <div className="mx-auto max-w-6xl px-5">
+          <p className="mb-3 text-[13px] font-bold uppercase tracking-[0.14em] text-brand-bright">Como funciona</p>
+          <h2 className="text-4xl font-extrabold tracking-tight">Quatro passos, tudo registado.</h2>
+          <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {steps.map(([t, d], i) => (
+              <li key={t}>
+                <Card className="h-full p-6">
+                  <span className="text-[13px] font-extrabold text-muted">0{i + 1}</span>
+                  <h3 className="mt-3 text-lg font-bold">{t}</h3>
+                  <p className="mt-2 text-[15px] leading-relaxed text-muted">{d}</p>
+                </Card>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="pb-24">
+        <div className="mx-auto max-w-6xl px-5">
+          <h2 className="text-4xl font-extrabold tracking-tight">Ativos e serviços digitais.</h2>
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {groups.map((g) => (
+              <Link key={g.id} href={`/marketplace?categoria=${g.slug}`}
+                className="press flex min-h-44 flex-col justify-end gap-2 rounded-(--radius-card) border border-line bg-[linear-gradient(170deg,var(--color-burgundy)_0%,var(--color-ink-900)_70%)] p-6 text-white hover:border-line-strong">
+                <span className="text-xl font-bold">{g.name}</span>
+                <span className="text-sm leading-snug text-muted">{g.children.slice(0, 3).map((c) => c.name).join(", ")}…</span>
+              </Link>
+            ))}
+          </div>
+          <p className="mt-5 text-[13px] text-muted">Cada anúncio é revisto. A transferência de contas depende das regras de cada plataforma.</p>
+        </div>
+      </section>
+    </main>
   );
 }
