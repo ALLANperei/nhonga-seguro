@@ -1,7 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { parseMznToCents } from "@/lib/money";
@@ -11,6 +12,7 @@ import { clientIp } from "./request";
 import { hit } from "./throttle";
 import { type FormState, str } from "./forms";
 import { processListingImages } from "./images";
+import { notify } from "./tx";
 
 const MAX_PRICE_CENTS = 100_000_000_00; // 100 milhões MT: acima disto, pedir revisão manual
 
@@ -61,4 +63,44 @@ export async function createListingAction(_: FormState, fd: FormData): Promise<F
   }
   await audit({ actorUserId: me.id, action: "listing.created", entityType: "listing", entityId: row.id, ip: await clientIp() });
   redirect(`/anuncios/${row.id}?novo=1`);
+}
+
+/**
+ * Apaga um anúncio. Pode apagar: o próprio vendedor ou um administrador.
+ * - Se houver uma Nhonga em curso ligada ao anúncio, não apaga (a sala precisa dele até terminar).
+ * - As Nhongas já terminadas guardam a sua própria cópia do título e do acordo; só perdem a ligação ao anúncio.
+ * - As fotos são apagadas com o anúncio.
+ */
+export async function deleteListingAction(_: FormState, fd: FormData): Promise<FormState> {
+  const me = await currentUser();
+  if (!me) redirect("/entrar");
+  const id = str(fd, "listingId", 40);
+  if (!z.string().uuid().safeParse(id).success) return { error: "Anúncio inválido." };
+  if (str(fd, "confirm", 5) !== "on") return { error: "Marque a caixa para confirmar que quer apagar." };
+
+  const [l] = await db.select({ sellerId: schema.listings.sellerId, title: schema.listings.title })
+    .from(schema.listings).where(eq(schema.listings.id, id)).limit(1);
+  // Para quem não é dono nem admin, o anúncio "não existe" (não revelar anúncios de outros).
+  if (!l || (l.sellerId !== me.id && !me.isAdmin)) return { error: "Anúncio não encontrado." };
+
+  const FINAL = sql`('completed','refunded','cancelled')`;
+  const [{ active }] = (await db.execute(sql`select count(*)::int as active from transactions
+    where listing_id = ${id} and status not in ${FINAL}`)).rows as { active: number }[];
+  if (active > 0) return { error: "Este anúncio tem uma Nhonga em curso. Termine ou cancele a Nhonga antes de apagar o anúncio." };
+
+  await db.execute(sql`update transactions set listing_id = null, updated_at = now()
+    where listing_id = ${id} and status in ${FINAL}`);
+  // Só apaga se, entretanto, não tiver começado nenhuma Nhonga nova com este anúncio.
+  const del = await db.execute(sql`delete from listings where id = ${id}
+    and not exists (select 1 from transactions where listing_id = ${id}) returning id`);
+  if (del.rows.length !== 1) return { error: "Alguém acabou de iniciar uma Nhonga com este anúncio. Tente de novo mais tarde." };
+
+  const byAdmin = l.sellerId !== me.id;
+  await audit({ actorUserId: me.id, action: byAdmin ? "listing.deleted_by_admin" : "listing.deleted", entityType: "listing", entityId: id,
+    metadata: { title: l.title }, ip: await clientIp() });
+  if (byAdmin) {
+    await notify([l.sellerId], null, `O seu anúncio "${l.title}" foi removido pela administração.`);
+  }
+  revalidatePath("/marketplace"); revalidatePath("/conta"); revalidatePath("/admin"); revalidatePath("/");
+  redirect(byAdmin ? "/admin?apagado=1" : "/conta?apagado=1");
 }

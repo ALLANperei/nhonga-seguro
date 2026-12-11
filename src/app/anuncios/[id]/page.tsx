@@ -6,6 +6,7 @@ import { ListingStatus } from "@/components/ListingStatus";
 import { Gallery } from "@/components/Gallery";
 import { formatMzn } from "@/lib/money";
 import { fmtDate } from "@/lib/dates";
+import { DeleteListingForm } from "@/components/forms/DeleteListingForm";
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ novo?: string }> }) {
   const [{ id }, sp, me] = await Promise.all([params, searchParams, currentUser()]);
@@ -37,6 +38,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           {isOwner ? <Button disabled>INICIAR NHONGA</Button> : l.status === "published" ? <ButtonLink href={`/iniciar?anuncio=${l.id}`}>INICIAR NHONGA</ButtonLink> : null}
           <p className="text-xs text-muted">Combine e pague só dentro da Nhonga. Fora dela, não conseguimos proteger a transação.</p>
         </Card>
+        {(isOwner || me?.isAdmin) && <DeleteListingForm listingId={l.id} admin={!isOwner} />}
         <Card className="flex flex-col gap-2 p-6">
           <span className="font-bold break-words">{l.sellerName}</span>
           {l.sellerUsername && <span className="text-sm text-muted">@{l.sellerUsername}</span>}

@@ -1,20 +1,23 @@
 import Link from "next/link";
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/server/session";
 import { reviewListingAction } from "@/server/tx-actions";
 import { ActionForm } from "@/components/ActionForm";
-import { ButtonLink, Card, Pill, inputCls } from "@/components/ui";
+import { Alert, ButtonLink, Card, Pill, inputCls } from "@/components/ui";
+import { ListingStatus } from "@/components/ListingStatus";
+import { DeleteListingForm } from "@/components/forms/DeleteListingForm";
 import { formatMzn } from "@/lib/money";
 import { fmtDateTime } from "@/lib/dates";
 import { STATUS_LABEL, STATUS_TONE, type TxStatus } from "@/lib/tx-rules";
 
 export const metadata = { title: "Administração" };
 
-export default async function Admin() {
+export default async function Admin({ searchParams }: { searchParams: Promise<{ apagado?: string }> }) {
   await requireAdmin();
+  const sp = await searchParams;
   const attention: TxStatus[] = ["payment_under_review", "release_pending", "refund_pending", "dispute_open"];
-  const [todo, listings, recent, totals] = await Promise.all([
+  const [todo, listings, recent, totals, allListings] = await Promise.all([
     db.select().from(schema.transactions).where(inArray(schema.transactions.status, attention)).orderBy(schema.transactions.updatedAt).limit(100),
     db.select({ id: schema.listings.id, title: schema.listings.title, priceCents: schema.listings.priceCents, description: schema.listings.description, seller: schema.users.displayName,
       coverId: sql<string | null>`(select li.id from listing_images li where li.listing_id = ${schema.listings.id} order by li.position limit 1)`,
@@ -27,6 +30,9 @@ export default async function Admin() {
              coalesce((select sum(amount_cents + commission_cents) from payouts where kind = 'release'), 0)::text as volume,
              coalesce((select sum(commission_cents) from payouts where kind = 'release'), 0)::text as commissions,
              coalesce((select sum(amount_cents) from payouts where kind = 'refund'), 0)::text as refunds`),
+    db.select({ id: schema.listings.id, title: schema.listings.title, priceCents: schema.listings.priceCents, status: schema.listings.status, seller: schema.users.displayName })
+      .from(schema.listings).innerJoin(schema.users, eq(schema.users.id, schema.listings.sellerId))
+      .where(ne(schema.listings.status, "pending_review")).orderBy(desc(schema.listings.createdAt)).limit(100),
   ]);
   const t = totals.rows[0];
   const what: Partial<Record<TxStatus, string>> = { payment_under_review: "Verificar comprovativo", release_pending: "Transferir ao vendedor", refund_pending: "Reembolsar comprador", dispute_open: "Decidir disputa" };
@@ -36,6 +42,7 @@ export default async function Admin() {
         <h1 className="text-3xl font-extrabold tracking-tight">Administração</h1>
         <ButtonLink href="/admin/configuracao" variant="secondary">Números de pagamento e comissão</ButtonLink>
       </div>
+      {sp.apagado && <Alert kind="ok">Anúncio apagado. O vendedor foi avisado.</Alert>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[["Transações concluídas", String(t.completed)], ["Volume concluído", formatMzn(Number(t.volume))], ["Comissões recebidas", formatMzn(Number(t.commissions))], ["Reembolsos feitos", formatMzn(Number(t.refunds))]].map(([k, v]) => (
           <Card key={k} className="p-5"><p className="text-sm text-muted">{k}</p><p className="mt-1 text-2xl font-extrabold">{v}</p></Card>
@@ -76,8 +83,28 @@ export default async function Admin() {
                 <input id={`n-${l.id}`} name="note" placeholder="Motivo da rejeição" className={inputCls} />
               </ActionForm>
             </div>
+            <DeleteListingForm listingId={l.id} compact admin />
           </Card>
         ))}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xl font-bold">Todos os anúncios ({allListings.length})</h2>
+        {allListings.length === 0 ? <Card className="p-6 text-muted">Ainda não há anúncios publicados.</Card> : (
+          <ul className="flex flex-col gap-2">
+            {allListings.map((l) => (
+              <li key={l.id} className="flex flex-col gap-2 rounded-xl border border-line bg-ink-900 p-3.5">
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link href={`/anuncios/${l.id}`} className="min-w-0 flex-1 truncate font-semibold text-white">{l.title}</Link>
+                  <span className="text-sm text-snow">{formatMzn(l.priceCents)}</span>
+                  <ListingStatus status={l.status} />
+                </div>
+                <span className="text-xs text-muted">Vendedor: {l.seller}</span>
+                <DeleteListingForm listingId={l.id} compact admin />
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="flex flex-col gap-3">

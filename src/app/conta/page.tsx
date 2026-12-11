@@ -8,13 +8,14 @@ import { ActionForm, FieldError } from "@/components/ActionForm";
 import { Alert, ButtonLink, Card, Pill, inputCls } from "@/components/ui";
 import { LogoutOthersForm } from "@/components/forms/AuthForms";
 import { ListingStatus } from "@/components/ListingStatus";
+import { DeleteListingForm } from "@/components/forms/DeleteListingForm";
 import { formatMzPhone } from "@/lib/phone";
 import { formatMzn } from "@/lib/money";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
 
 export const metadata = { title: "A minha conta" };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ bemvindo?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ bemvindo?: string; apagado?: string }> }) {
   const me = await requireUser("/conta");
   const sp = await searchParams;
   const [mine, sessions] = await Promise.all([
@@ -27,6 +28,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ b
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-8 px-5 py-12">
       {sp.bemvindo && <Alert kind="ok">Conta criada. Bem-vindo à Nhonga! Complete o perfil abaixo para poder negociar.</Alert>}
+      {sp.apagado && <Alert kind="ok">Anúncio apagado.</Alert>}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-3xl font-extrabold tracking-tight break-words">{me.displayName}</h1>
@@ -75,6 +77,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ b
                 <Link href={`/anuncios/${l.id}`} className="min-w-0 flex-1 truncate font-semibold text-white">{l.title}</Link>
                 <span className="text-sm text-snow">{formatMzn(l.priceCents)}</span>
                 <ListingStatus status={l.status} />
+                <div className="w-full"><DeleteListingForm listingId={l.id} compact /></div>
               </li>
             ))}
           </ul>
