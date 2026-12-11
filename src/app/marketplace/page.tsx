@@ -2,6 +2,8 @@ import Link from "next/link";
 import { marketplaceQuery, searchPublished, leafCategories, PAGE_SIZE } from "@/server/listings";
 import { ButtonLink, Card, inputCls } from "@/components/ui";
 import { formatMzn } from "@/lib/money";
+import { Avatar } from "@/components/Avatar";
+import { avatarOf } from "@/server/avatar";
 
 export const metadata = { title: "Marketplace" };
 
@@ -65,7 +67,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                 </div>
                 <div className="flex flex-1 flex-col gap-2 p-5">
                   <span className="line-clamp-2 font-bold leading-snug break-words">{l.title}</span>
-                  <span className="truncate text-sm text-muted">{l.seller}{l.sellerVerified ? " · conta verificada" : ""}</span>
+                  <span className="flex min-w-0 items-center gap-2 text-sm text-muted">
+                    <Avatar {...avatarOf({ id: l.sellerId, displayName: l.seller, avatarVersion: l.sellerAvatarVersion, email: l.sellerEmail, googleSub: l.sellerGoogleSub })} size={24} />
+                    <span className="truncate">{l.seller}{l.sellerVerified ? " · conta verificada" : ""}</span>
+                  </span>
                   <span className="mt-auto pt-2 text-xl font-extrabold">{formatMzn(l.priceCents)}</span>
                 </div>
               </Link>

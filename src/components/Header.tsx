@@ -4,6 +4,8 @@ import { db, schema } from "@/db";
 import { currentUser } from "@/server/session";
 import { logoutAction } from "@/server/auth-actions";
 import { Logo } from "./Logo";
+import { Avatar } from "./Avatar";
+import { avatarOf } from "@/server/avatar";
 import { ButtonLink, Button } from "./ui";
 
 export async function Header() {
@@ -26,7 +28,7 @@ export async function Header() {
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1112 0c0 7 3 8 3 8H3s3-1 3-8" /><path d="M10 20a2 2 0 004 0" /></svg>
                 {unread > 0 && <span className="absolute right-1.5 top-1.5 min-w-5 rounded-full bg-brand px-1 text-center text-[11px] font-bold leading-5">{unread > 9 ? "9+" : unread}</span>}
               </Link>
-              <ButtonLink href="/conta" variant="ghost" className="px-3">{me.displayName.split(" ")[0]}</ButtonLink>
+              <ButtonLink href="/conta" variant="ghost" className="gap-2 px-2"><Avatar {...avatarOf(me)} size={30} /><span className="max-[380px]:hidden">{me.displayName.split(" ")[0]}</span></ButtonLink>
               <form action={logoutAction}><Button variant="secondary" type="submit" className="px-3.5">Sair</Button></form>
             </>
           ) : (

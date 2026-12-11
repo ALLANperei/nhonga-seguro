@@ -9,13 +9,17 @@ import { Alert, ButtonLink, Card, Pill, inputCls } from "@/components/ui";
 import { LogoutOthersForm } from "@/components/forms/AuthForms";
 import { ListingStatus } from "@/components/ListingStatus";
 import { DeleteListingForm } from "@/components/forms/DeleteListingForm";
+import { Avatar } from "@/components/Avatar";
+import { AvatarPicker } from "@/components/AvatarPicker";
+import { avatarOf } from "@/server/avatar";
+import { uploadAvatarAction, removeAvatarAction } from "@/server/avatar-actions";
 import { formatMzPhone } from "@/lib/phone";
 import { formatMzn } from "@/lib/money";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
 
 export const metadata = { title: "A minha conta" };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ bemvindo?: string; apagado?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ bemvindo?: string; apagado?: string; foto?: string }> }) {
   const me = await requireUser("/conta");
   const sp = await searchParams;
   const [mine, sessions] = await Promise.all([
@@ -29,16 +33,42 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ b
     <main className="mx-auto flex max-w-4xl flex-col gap-8 px-5 py-12">
       {sp.bemvindo && <Alert kind="ok">Conta criada. Bem-vindo à Nhonga! Complete o perfil abaixo para poder negociar.</Alert>}
       {sp.apagado && <Alert kind="ok">Anúncio apagado.</Alert>}
+      {sp.foto === "removida" && <Alert kind="ok">Foto removida.</Alert>}
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-4">
+          <Avatar {...avatarOf(me)} size={72} />
+          <div className="min-w-0">
           <h1 className="text-3xl font-extrabold tracking-tight break-words">{me.displayName}</h1>
           <p className="mt-1 text-muted break-words">{me.username ? `@${me.username} · ` : ""}{me.email ?? (me.phone ? formatMzPhone(me.phone) : "")} · desde {fmtDate(me.createdAt)}</p>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <ButtonLink href="/iniciar">INICIAR NHONGA</ButtonLink>
           <ButtonLink href="/anuncios/novo" variant="secondary">Criar anúncio</ButtonLink>
         </div>
       </div>
+
+      <Card className="p-6">
+        <h2 className="text-lg font-bold">Foto de perfil</h2>
+        {me.isAdmin ? (
+          <div className="mt-4 flex items-center gap-4">
+            <Avatar {...avatarOf(me)} size={80} />
+            <p className="max-w-md text-sm text-snow">Como administrador, o seu perfil aparece sempre com o símbolo da Nhonga Seguro, nos anúncios, nas salas e nas mensagens da equipa.</p>
+          </div>
+        ) : (
+          <>
+            <p className="mt-1 text-sm text-muted">Aparece nos seus anúncios e nas salas de negociação, para os outros saberem com quem falam. Use uma foto sua, de cara visível.</p>
+            <div className="mt-4 flex flex-wrap items-end gap-6">
+              <ActionForm action={uploadAvatarAction} submit="Guardar foto" pending="A guardar…" variant="secondary" className="max-w-sm" resetOnSuccess>
+                <AvatarPicker />
+              </ActionForm>
+              {me.avatarVersion > 0 && (
+                <ActionForm action={removeAvatarAction} submit="Remover foto" pending="…" variant="ghost" className="max-w-[180px]" />
+              )}
+            </div>
+          </>
+        )}
+      </Card>
 
       <Card className="p-6">
         <h2 className="text-lg font-bold">Perfil</h2>

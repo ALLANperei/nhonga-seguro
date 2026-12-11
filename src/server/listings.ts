@@ -42,7 +42,8 @@ export async function searchPublished(params: z.infer<typeof marketplaceQuery>) 
   const rows = await db.select({
     id: schema.listings.id, title: schema.listings.title, priceCents: schema.listings.priceCents,
     publishedAt: schema.listings.publishedAt, category: schema.categories.name,
-    seller: schema.users.displayName, sellerVerified: sql<boolean>`(${schema.users.phoneVerifiedAt} is not null or ${schema.users.googleSub} is not null)`,
+    seller: schema.users.displayName, sellerId: schema.users.id, sellerAvatarVersion: schema.users.avatarVersion,
+    sellerEmail: schema.users.email, sellerGoogleSub: schema.users.googleSub, sellerVerified: sql<boolean>`(${schema.users.phoneVerifiedAt} is not null or ${schema.users.googleSub} is not null)`,
     coverId: sql<string | null>`(select li.id from listing_images li where li.listing_id = ${schema.listings.id} order by li.position limit 1)`,
   }).from(schema.listings)
     .innerJoin(schema.categories, eq(schema.categories.id, schema.listings.categoryId))
@@ -68,6 +69,7 @@ export async function getListingForViewer(id: string, viewerId: string | null, v
     category: schema.categories.name, categorySlug: schema.categories.slug,
     sellerId: schema.users.id, sellerName: schema.users.displayName, sellerUsername: schema.users.username,
     sellerSince: schema.users.createdAt, sellerPhoneVerified: sql<boolean>`${schema.users.phoneVerifiedAt} is not null`,
+    sellerAvatarVersion: schema.users.avatarVersion, sellerEmail: schema.users.email, sellerGoogleSub: schema.users.googleSub,
   }).from(schema.listings)
     .innerJoin(schema.categories, eq(schema.categories.id, schema.listings.categoryId))
     .innerJoin(schema.users, eq(schema.users.id, schema.listings.sellerId))

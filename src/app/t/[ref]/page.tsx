@@ -1,3 +1,5 @@
+import { Avatar } from "@/components/Avatar";
+import { avatarOf } from "@/server/avatar";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
@@ -46,7 +48,8 @@ export default async function Room({ params, searchParams }: { params: Promise<{
     latestAgreement(tx.id),
     currentInvoice(tx.id),
     db.select().from(schema.txEvents).where(eq(schema.txEvents.txId, tx.id)).orderBy(asc(schema.txEvents.id)).limit(300),
-    db.select({ id: schema.users.id, name: schema.users.displayName, username: schema.users.username, contactPhone: schema.users.contactPhone })
+    db.select({ id: schema.users.id, name: schema.users.displayName, username: schema.users.username, contactPhone: schema.users.contactPhone,
+      avatarVersion: schema.users.avatarVersion, email: schema.users.email, googleSub: schema.users.googleSub })
       .from(schema.users).where(inArray(schema.users.id, [tx.buyerId, tx.sellerId].filter((x): x is string => !!x))),
     db.select().from(schema.payments).where(eq(schema.payments.txId, tx.id)).orderBy(desc(schema.payments.createdAt)),
     db.select().from(schema.disputes).where(and(eq(schema.disputes.txId, tx.id))).orderBy(desc(schema.disputes.createdAt)).limit(1).then((r) => r[0]),
@@ -71,7 +74,14 @@ export default async function Room({ params, searchParams }: { params: Promise<{
             <Pill tone="muted">{role === "buyer" ? "Você é o comprador" : role === "seller" ? "Você é o vendedor" : "Vista de administração"}</Pill>
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight break-words sm:text-3xl">{tx.title}</h1>
-          <p className="text-sm text-muted">Comprador: {name(tx.buyerId)} · Vendedor: {name(tx.sellerId)}</p>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
+            {([["Comprador", buyer], ["Vendedor", seller]] as const).map(([k, p]) => (
+              <span key={k} className="flex items-center gap-2">
+                {p ? <Avatar {...avatarOf({ id: p.id, displayName: p.name, avatarVersion: p.avatarVersion, email: p.email, googleSub: p.googleSub })} size={28} /> : <Avatar name="?" size={28} />}
+                <span>{k}: <span className="font-semibold text-snow">{p?.name ?? "—"}</span></span>
+              </span>
+            ))}
+          </div>
         </header>
 
         {inviteLink && st === "invitation_pending" && (
@@ -116,7 +126,15 @@ export default async function Room({ params, searchParams }: { params: Promise<{
               );
               return (
                 <li key={e.id} className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[14px] leading-relaxed ${mine ? "self-end rounded-br-md bg-wine" : "self-start rounded-bl-md bg-ink-800"}`}>
-                  {!mine && <span className="mb-0.5 block text-xs font-bold text-muted">{name(e.actorId) !== "—" ? name(e.actorId) : "Equipa Nhonga"}</span>}
+                  {!mine && (() => {
+                    const p = parties.find((x) => x.id === e.actorId);
+                    return (
+                      <span className="mb-1 flex items-center gap-1.5 text-xs font-bold text-muted">
+                        {p ? <Avatar {...avatarOf({ id: p.id, displayName: p.name, avatarVersion: p.avatarVersion, email: p.email, googleSub: p.googleSub })} size={20} /> : <Avatar name="Nhonga Seguro" brand size={20} />}
+                        {p ? p.name : "Equipa Nhonga"}
+                      </span>
+                    );
+                  })()}
                   <span className="whitespace-pre-line break-words">{e.body}</span>
                   <span className="mt-1 block text-right text-[11px] text-white/60">{fmtDateTime(e.createdAt)}</span>
                 </li>

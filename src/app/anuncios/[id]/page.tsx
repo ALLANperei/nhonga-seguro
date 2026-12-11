@@ -6,6 +6,8 @@ import { ListingStatus } from "@/components/ListingStatus";
 import { Gallery } from "@/components/Gallery";
 import { formatMzn } from "@/lib/money";
 import { fmtDate } from "@/lib/dates";
+import { Avatar } from "@/components/Avatar";
+import { avatarOf } from "@/server/avatar";
 import { DeleteListingForm } from "@/components/forms/DeleteListingForm";
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ novo?: string }> }) {
@@ -40,7 +42,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         </Card>
         {(isOwner || me?.isAdmin) && <DeleteListingForm listingId={l.id} admin={!isOwner} />}
         <Card className="flex flex-col gap-2 p-6">
-          <span className="font-bold break-words">{l.sellerName}</span>
+          <div className="flex items-center gap-3">
+            <Avatar {...avatarOf({ id: l.sellerId, displayName: l.sellerName, avatarVersion: l.sellerAvatarVersion, email: l.sellerEmail, googleSub: l.sellerGoogleSub })} size={52} />
+            <span className="min-w-0 font-bold break-words">{l.sellerName}</span>
+          </div>
           {l.sellerUsername && <span className="text-sm text-muted">@{l.sellerUsername}</span>}
           <div className="flex flex-wrap gap-2">{l.sellerPhoneVerified && <Pill tone="ok">Telefone verificado</Pill>}</div>
           <span className="text-sm text-muted">Na Nhonga desde {fmtDate(l.sellerSince)}</span>

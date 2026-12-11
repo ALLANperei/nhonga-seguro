@@ -29,6 +29,9 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 254 }),
   status: userStatus("status").notNull().default("pending_verification"),
   phoneVerifiedAt: timestamp("phone_verified_at", { withTimezone: true }),
+  // Foto de perfil: WEBP 320x320, sem metadados, em base64. avatarVersion muda a cada troca (para o cache).
+  avatar: text("avatar"),
+  avatarVersion: integer("avatar_version").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
