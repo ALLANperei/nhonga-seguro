@@ -13,7 +13,7 @@ const security = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["argon2", "@electric-sql/pglite"],
-  experimental: { serverActions: { bodySizeLimit: "1mb" } },
+  experimental: { serverActions: { bodySizeLimit: "12mb" } },
   async headers() {
     return [{ source: "/:path*", headers: security }];
   },

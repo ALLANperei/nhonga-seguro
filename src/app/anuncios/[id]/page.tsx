@@ -3,12 +3,13 @@ import { currentUser } from "@/server/session";
 import { getListingForViewer } from "@/server/listings";
 import { Alert, Button, ButtonLink, Card, Pill } from "@/components/ui";
 import { ListingStatus } from "@/components/ListingStatus";
+import { Gallery } from "@/components/Gallery";
 import { formatMzn } from "@/lib/money";
 import { fmtDate } from "@/lib/dates";
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ novo?: string }> }) {
   const [{ id }, sp, me] = await Promise.all([params, searchParams, currentUser()]);
-  const l = await getListingForViewer(id, me?.id ?? null);
+  const l = await getListingForViewer(id, me?.id ?? null, !!me?.isAdmin);
   if (!l) notFound();
   const isOwner = me?.id === l.sellerId;
   return (
@@ -18,6 +19,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         {isOwner && l.status === "rejected" && l.reviewNote && <Alert>Motivo da rejeição: {l.reviewNote}</Alert>}
         <div className="flex flex-wrap items-center gap-2"><Pill tone="muted">{l.category}</Pill>{isOwner && <ListingStatus status={l.status} />}</div>
         <h1 className="text-3xl font-extrabold leading-tight tracking-tight break-words sm:text-4xl">{l.title}</h1>
+        <Gallery ids={l.imageIds} title={l.title} />
         <section>
           <h2 className="mb-2 text-sm font-bold uppercase tracking-wider text-muted">Descrição</h2>
           {/* Texto do utilizador: o React escapa sempre o conteúdo. Nunca usar dangerouslySetInnerHTML aqui. */}

@@ -42,7 +42,8 @@ export async function searchPublished(params: z.infer<typeof marketplaceQuery>) 
   const rows = await db.select({
     id: schema.listings.id, title: schema.listings.title, priceCents: schema.listings.priceCents,
     publishedAt: schema.listings.publishedAt, category: schema.categories.name,
-    seller: schema.users.displayName, sellerVerified: sql<boolean>`${schema.users.phoneVerifiedAt} is not null`,
+    seller: schema.users.displayName, sellerVerified: sql<boolean>`(${schema.users.phoneVerifiedAt} is not null or ${schema.users.googleSub} is not null)`,
+    coverId: sql<string | null>`(select li.id from listing_images li where li.listing_id = ${schema.listings.id} order by li.position limit 1)`,
   }).from(schema.listings)
     .innerJoin(schema.categories, eq(schema.categories.id, schema.listings.categoryId))
     .innerJoin(schema.users, eq(schema.users.id, schema.listings.sellerId))
@@ -57,7 +58,7 @@ export async function searchPublished(params: z.infer<typeof marketplaceQuery>) 
  * Um anúncio publicado é visível para todos. Um anúncio por publicar ou rejeitado
  * só é visível para o próprio vendedor. A verificação é sempre feita aqui, no servidor.
  */
-export async function getListingForViewer(id: string, viewerId: string | null) {
+export async function getListingForViewer(id: string, viewerId: string | null, viewerIsAdmin = false) {
   if (!z.string().uuid().safeParse(id).success) return null;
   const [row] = await db.select({
     id: schema.listings.id, title: schema.listings.title, description: schema.listings.description,
@@ -72,8 +73,10 @@ export async function getListingForViewer(id: string, viewerId: string | null) {
     .innerJoin(schema.users, eq(schema.users.id, schema.listings.sellerId))
     .where(eq(schema.listings.id, id)).limit(1);
   if (!row) return null;
-  if (row.status !== "published" && row.sellerId !== viewerId) return null;
-  return row;
+  if (row.status !== "published" && row.sellerId !== viewerId && !viewerIsAdmin) return null;
+  const imgs = await db.select({ id: schema.listingImages.id }).from(schema.listingImages)
+    .where(eq(schema.listingImages.listingId, row.id)).orderBy(asc(schema.listingImages.position));
+  return { ...row, imageIds: imgs.map((i) => i.id) };
 }
 
 export async function listMyListings(userId: string) {

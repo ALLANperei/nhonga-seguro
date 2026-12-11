@@ -56,12 +56,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           {rows.map((l) => (
             <li key={l.id}>
               <Link href={`/anuncios/${l.id}`} className="press flex h-full flex-col overflow-hidden rounded-(--radius-card) border border-line bg-ink-800 text-white hover:border-line-strong">
-                <div className="flex h-28 items-end bg-[linear-gradient(160deg,var(--color-burgundy),var(--color-ink-900))] p-3.5">
-                  <span className="rounded-full bg-black/40 px-2.5 py-1 text-xs font-bold text-snow">{l.category}</span>
+                <div className="relative flex aspect-[4/3] items-end bg-[linear-gradient(160deg,var(--color-burgundy),var(--color-ink-900))] p-3.5">
+                  {l.coverId && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={`/api/imagens/${l.coverId}`} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
+                  )}
+                  <span className="relative rounded-full bg-black/60 px-2.5 py-1 text-xs font-bold text-snow">{l.category}</span>
                 </div>
                 <div className="flex flex-1 flex-col gap-2 p-5">
                   <span className="line-clamp-2 font-bold leading-snug break-words">{l.title}</span>
-                  <span className="truncate text-sm text-muted">{l.seller}{l.sellerVerified ? " · telefone verificado" : ""}</span>
+                  <span className="truncate text-sm text-muted">{l.seller}{l.sellerVerified ? " · conta verificada" : ""}</span>
                   <span className="mt-auto pt-2 text-xl font-extrabold">{formatMzn(l.priceCents)}</span>
                 </div>
               </Link>

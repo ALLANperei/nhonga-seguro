@@ -10,6 +10,7 @@ import { audit } from "./audit";
 import { clientIp } from "./request";
 import { hit } from "./throttle";
 import { type FormState, str } from "./forms";
+import { processListingImages } from "./images";
 
 const MAX_PRICE_CENTS = 100_000_000_00; // 100 milhões MT: acima disto, pedir revisão manual
 
@@ -40,7 +41,9 @@ export async function createListingAction(_: FormState, fd: FormData): Promise<F
       .where(and(eq(schema.categories.id, parsed.data.categoryId), isNotNull(schema.categories.parentId))).limit(1);
     if (!cat) fieldErrors.categoryId = "Escolha uma categoria válida.";
   }
-  if (Object.keys(fieldErrors).length || !parsed.success || priceCents === null) return { fieldErrors, values };
+  const imgs = await processListingImages(fd.getAll("images"));
+  if (!imgs.ok) fieldErrors.images = imgs.error;
+  if (Object.keys(fieldErrors).length || !parsed.success || priceCents === null || !imgs.ok) return { fieldErrors, values };
 
   const t = await hit(`listing:create:${me.id}`, { limit: 10, windowSec: 86400, lockSec: 86400 });
   if (!t.allowed) return { error: "Atingiu o limite de anúncios por dia.", values };
@@ -51,6 +54,11 @@ export async function createListingAction(_: FormState, fd: FormData): Promise<F
     description: parsed.data.description, priceCents, deliveryConditions: parsed.data.deliveryConditions,
     status: "pending_review",
   }).returning({ id: schema.listings.id });
+  if (imgs.images.length) {
+    await db.insert(schema.listingImages).values(imgs.images.map((im, position) => ({
+      listingId: row.id, position, width: im.width, height: im.height, size: im.data.length, data: im.data.toString("base64"),
+    })));
+  }
   await audit({ actorUserId: me.id, action: "listing.created", entityType: "listing", entityId: row.id, ip: await clientIp() });
   redirect(`/anuncios/${row.id}?novo=1`);
 }

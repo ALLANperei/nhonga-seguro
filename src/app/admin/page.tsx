@@ -16,7 +16,9 @@ export default async function Admin() {
   const attention: TxStatus[] = ["payment_under_review", "release_pending", "refund_pending", "dispute_open"];
   const [todo, listings, recent, totals] = await Promise.all([
     db.select().from(schema.transactions).where(inArray(schema.transactions.status, attention)).orderBy(schema.transactions.updatedAt).limit(100),
-    db.select({ id: schema.listings.id, title: schema.listings.title, priceCents: schema.listings.priceCents, description: schema.listings.description, seller: schema.users.displayName })
+    db.select({ id: schema.listings.id, title: schema.listings.title, priceCents: schema.listings.priceCents, description: schema.listings.description, seller: schema.users.displayName,
+      coverId: sql<string | null>`(select li.id from listing_images li where li.listing_id = ${schema.listings.id} order by li.position limit 1)`,
+      photos: sql<number>`(select count(*)::int from listing_images li where li.listing_id = ${schema.listings.id})` })
       .from(schema.listings).innerJoin(schema.users, eq(schema.users.id, schema.listings.sellerId))
       .where(eq(schema.listings.status, "pending_review")).orderBy(schema.listings.createdAt).limit(50),
     db.select().from(schema.transactions).orderBy(desc(schema.transactions.updatedAt)).limit(30),
@@ -62,7 +64,11 @@ export default async function Admin() {
           <Card key={l.id} className="flex flex-col gap-3 p-5">
             <div className="flex flex-wrap justify-between gap-2"><Link href={`/anuncios/${l.id}`} className="font-bold text-white break-words">{l.title}</Link><span className="font-bold">{formatMzn(l.priceCents)}</span></div>
             <p className="line-clamp-3 text-sm text-muted break-words">{l.description}</p>
-            <p className="text-xs text-muted">Vendedor: {l.seller}</p>
+            {l.coverId && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`/api/imagens/${l.coverId}`} alt="" className="h-40 w-full max-w-xs rounded-xl object-cover" />
+            )}
+            <p className="text-xs text-muted">Vendedor: {l.seller} · {l.photos} foto(s) · abra o anúncio para ver todas</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <ActionForm action={reviewListingAction} hidden={{ listingId: l.id, decision: "publicar" }} submit="Publicar" pending="…" />
               <ActionForm action={reviewListingAction} hidden={{ listingId: l.id, decision: "rejeitar" }} submit="Rejeitar" pending="…" variant="ghost">
