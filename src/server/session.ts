@@ -5,6 +5,7 @@ import { cache } from "react";
 import { db, schema } from "@/db";
 import { randomToken, sha256 } from "@/lib/crypto";
 import { clientIp, userAgent } from "./request";
+import { adminEmails } from "@/lib/env";
 
 const PROD = process.env.NODE_ENV === "production";
 // Em produção o prefixo __Host- obriga a Secure, Path=/ e sem Domain.
@@ -24,8 +25,9 @@ export async function createSession(userId: string) {
 }
 
 export type CurrentUser = {
-  sessionId: string; id: string; phone: string; displayName: string;
-  username: string | null; status: "pending_verification" | "active" | "suspended"; createdAt: Date;
+  sessionId: string; id: string; phone: string | null; displayName: string; email: string | null;
+  username: string | null; contactPhone: string | null; googleSub: string | null;
+  status: "pending_verification" | "active" | "suspended"; createdAt: Date; isAdmin: boolean;
 };
 
 /** Utilizador da sessão atual, ou null. Verifica expiração, revogação, inatividade e conta suspensa. */
@@ -36,6 +38,7 @@ export const currentUser = cache(async (): Promise<CurrentUser | null> => {
     sessionId: schema.sessions.id, lastSeenAt: schema.sessions.lastSeenAt,
     id: schema.users.id, phone: schema.users.phone, displayName: schema.users.displayName,
     username: schema.users.username, status: schema.users.status, createdAt: schema.users.createdAt,
+    email: schema.users.email, contactPhone: schema.users.contactPhone, googleSub: schema.users.googleSub,
   }).from(schema.sessions).innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
     .where(and(eq(schema.sessions.tokenHash, sha256(token)), isNull(schema.sessions.revokedAt), gt(schema.sessions.expiresAt, new Date())))
     .limit(1);
@@ -46,7 +49,9 @@ export const currentUser = cache(async (): Promise<CurrentUser | null> => {
   }
   const { lastSeenAt: _ignored, ...user } = row;
   void _ignored;
-  return user;
+  // Administração só para e-mails verificados pelo Google e listados em ADMIN_EMAILS.
+  const isAdmin = !!(user.googleSub && user.email && adminEmails().includes(user.email.toLowerCase()));
+  return { ...user, isAdmin };
 });
 
 export async function destroyCurrentSession() {
@@ -64,4 +69,22 @@ export async function revokeOtherSessions(userId: string, keepSessionId: string)
 export async function revokeAllSessions(userId: string) {
   await db.update(schema.sessions).set({ revokedAt: new Date() })
     .where(and(eq(schema.sessions.userId, userId), isNull(schema.sessions.revokedAt)));
+}
+
+export async function requireUser(next = "/conta") {
+  const me = await currentUser();
+  if (!me) {
+    const { redirect } = await import("next/navigation");
+    redirect(`/entrar?next=${encodeURIComponent(next)}`);
+  }
+  return me!;
+}
+
+export async function requireAdmin() {
+  const me = await currentUser();
+  if (!me?.isAdmin) {
+    const { notFound } = await import("next/navigation");
+    notFound();
+  }
+  return me!;
 }

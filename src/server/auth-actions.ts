@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { normalizeMzPhone } from "@/lib/phone";
@@ -15,6 +15,9 @@ import { clientIp } from "./request";
 import { audit, securityEvent } from "./audit";
 import { createSession, currentUser, destroyCurrentSession, revokeAllSessions, revokeOtherSessions } from "./session";
 import { type FormState, str, safeNext } from "./forms";
+import { phoneLoginEnabled } from "@/lib/env";
+
+const DISABLED: FormState = { error: "A entrada por telefone ainda não está disponível. Use Entrar com Google." };
 
 const PENDING = "nhonga_pending";
 type Pending = { phone: string; purpose: "register" | "recover_pin"; exp: number };
@@ -38,6 +41,7 @@ const registerSchema = z.object({
 });
 
 export async function registerAction(_: FormState, fd: FormData): Promise<FormState> {
+  if (!phoneLoginEnabled()) return DISABLED;
   const values = { displayName: str(fd, "displayName", 100), phone: str(fd, "phone", 30), terms: fd.get("terms") === "on" ? "on" : "" };
   const fieldErrors: Record<string, string> = {};
   const parsed = registerSchema.safeParse({ displayName: values.displayName, terms: fd.get("terms") });
@@ -77,6 +81,7 @@ export async function registerAction(_: FormState, fd: FormData): Promise<FormSt
 }
 
 export async function verifyRegisterAction(_: FormState, fd: FormData): Promise<FormState> {
+  if (!phoneLoginEnabled()) return DISABLED;
   const p = await readPending("register");
   if (!p) return { error: "A verificação expirou. Comece o registo outra vez." };
   const t = await hit(`otpv:${p.phone}`, RULES.otpVerifyPhone);
@@ -98,6 +103,7 @@ export async function verifyRegisterAction(_: FormState, fd: FormData): Promise<
 }
 
 export async function resendRegisterOtpAction(): Promise<FormState> {
+  if (!phoneLoginEnabled()) return DISABLED;
   const p = await readPending("register");
   if (!p) return { error: "A verificação expirou. Comece o registo outra vez." };
   const t = await hit(`otp:phone:${p.phone}`, RULES.otpSendPhone);
@@ -111,6 +117,7 @@ export async function resendRegisterOtpAction(): Promise<FormState> {
 const GENERIC = "Número ou PIN incorreto.";
 
 export async function loginAction(_: FormState, fd: FormData): Promise<FormState> {
+  if (!phoneLoginEnabled()) return DISABLED;
   const values = { phone: str(fd, "phone", 30) };
   const phone = normalizeMzPhone(values.phone);
   const pin = str(fd, "pin", 20);
@@ -160,6 +167,7 @@ export async function logoutOthersAction(): Promise<FormState> {
 
 // ---------- Recuperar PIN ----------
 export async function recoverRequestAction(_: FormState, fd: FormData): Promise<FormState> {
+  if (!phoneLoginEnabled()) return DISABLED;
   const values = { phone: str(fd, "phone", 30) };
   const phone = normalizeMzPhone(values.phone);
   if (!phone) return { fieldErrors: { phone: "Número inválido." }, values };
@@ -176,6 +184,7 @@ export async function recoverRequestAction(_: FormState, fd: FormData): Promise<
 }
 
 export async function recoverResetAction(_: FormState, fd: FormData): Promise<FormState> {
+  if (!phoneLoginEnabled()) return DISABLED;
   const p = await readPending("recover_pin");
   if (!p) return { error: "O pedido expirou. Peça um novo código." };
   const pin = str(fd, "pin", 20), pin2 = str(fd, "pinConfirm", 20);
@@ -200,4 +209,32 @@ export async function recoverResetAction(_: FormState, fd: FormData): Promise<Fo
   await sms().send(p.phone, "Nhonga Seguro: o seu PIN foi alterado e todas as sessões foram terminadas. Se não foi você, contacte o apoio de imediato.");
   (await cookies()).delete(PENDING);
   redirect("/entrar?pin=alterado");
+}
+
+// ---------- Perfil ----------
+const profileSchema = z.object({
+  displayName: z.string().trim().min(2, "Escreva o seu nome.").max(80),
+  username: z.string().trim().toLowerCase().regex(/^[a-z0-9_]{3,30}$/, "3 a 30 letras minúsculas, números ou _."),
+});
+
+export async function updateProfileAction(_: FormState, fd: FormData): Promise<FormState> {
+  const me = await currentUser();
+  if (!me) redirect("/entrar");
+  const values = { displayName: str(fd, "displayName", 100), username: str(fd, "username", 40), contactPhone: str(fd, "contactPhone", 30) };
+  const fieldErrors: Record<string, string> = {};
+  const parsed = profileSchema.safeParse(values);
+  if (!parsed.success) for (const i of parsed.error.issues) fieldErrors[String(i.path[0])] ??= i.message;
+  let contactPhone: string | null = null;
+  if (values.contactPhone.trim()) {
+    contactPhone = normalizeMzPhone(values.contactPhone);
+    if (!contactPhone) fieldErrors.contactPhone = "Número móvel de Moçambique inválido.";
+  }
+  if (Object.keys(fieldErrors).length || !parsed.success) return { fieldErrors, values };
+  const taken = await db.select({ id: schema.users.id }).from(schema.users)
+    .where(sql`lower(${schema.users.username}) = ${parsed.data.username} and ${schema.users.id} <> ${me.id}`).limit(1);
+  if (taken.length) return { fieldErrors: { username: "Este nome de utilizador já existe." }, values };
+  await db.update(schema.users).set({ displayName: parsed.data.displayName, username: parsed.data.username, contactPhone, updatedAt: new Date() })
+    .where(eq(schema.users.id, me.id));
+  await audit({ actorUserId: me.id, action: "user.profile_updated", entityType: "user", entityId: me.id, ip: await clientIp() });
+  return { notice: "Perfil guardado.", values: { ...values, username: parsed.data.username } };
 }

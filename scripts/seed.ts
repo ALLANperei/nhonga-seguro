@@ -22,7 +22,15 @@ async function main() {
          ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, parent_id = EXCLUDED.parent_id`, [cs, cn, rows[0].id as number, order++]);
     }
   }
+    // Números de pagamento iniciais (só se ainda não existirem). Editáveis no painel /admin/configuracao.
+    const { rows: d } = await pool.query("SELECT count(*)::int AS n FROM payment_destinations");
+    if ((d[0].n as number) === 0) {
+      await pool.query(`INSERT INTO payment_destinations (provider, number, holder_name, instructions) VALUES
+        ('mpesa', '855808993', '', 'Use "Transferir dinheiro" no menu M-Pesa.'),
+        ('emola', '863304061', '', 'Use "Transferir dinheiro" no menu e-Mola.')`);
+    }
+    await pool.query("INSERT INTO platform_settings (id) VALUES (1) ON CONFLICT DO NOTHING");
   });
-  console.log("Categorias criadas.");
+  console.log("Categorias e configuração inicial criadas.");
 }
 main().catch((e) => { console.error(e); process.exit(1); });

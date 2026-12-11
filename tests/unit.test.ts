@@ -74,3 +74,29 @@ describe("assinatura de cookies", async () => {
     expect(unsign("lixo")).toBeNull();
   });
 });
+
+describe("fatura e comissão", async () => {
+  const { computeInvoice } = await import("../src/lib/tx-rules");
+  it("20% paga pelo vendedor", () => expect(computeInvoice(3200000, 2000, "seller")).toEqual({ totalCents: 3200000, commissionCents: 640000, sellerReceivesCents: 2560000 }));
+  it("20% paga pelo comprador", () => expect(computeInvoice(1000000, 2000, "buyer")).toEqual({ totalCents: 1200000, commissionCents: 200000, sellerReceivesCents: 1000000 }));
+  it("dividida, sem perder centavos", () => {
+    const r = computeInvoice(1001, 2000, "split");
+    expect(r.totalCents - r.sellerReceivesCents).toBe(r.commissionCents);
+  });
+  it("recusa valores impossíveis", () => {
+    expect(() => computeInvoice(0, 2000, "seller")).toThrow();
+    expect(() => computeInvoice(100, 9000, "seller")).toThrow();
+    expect(() => computeInvoice(1.5, 2000, "seller")).toThrow();
+  });
+});
+
+describe("ficheiros", async () => {
+  vi.mock("../src/db", () => ({ db: {}, schema: {} }));
+  const { sniffMime } = await import("../src/server/files");
+  it("identifica pela assinatura, não pelo nome", () => {
+    expect(sniffMime(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
+    expect(sniffMime(Buffer.from("%PDF-1.7"))).toBe("application/pdf");
+    expect(sniffMime(Buffer.from("<svg onload=alert(1)>"))).toBeNull();
+    expect(sniffMime(Buffer.from("<html>"))).toBeNull();
+  });
+});

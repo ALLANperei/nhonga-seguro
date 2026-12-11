@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { currentUser } from "@/server/session";
+import { requireUser } from "@/server/session";
 import { listMyListings } from "@/server/listings";
-import { Alert, ButtonLink, Card, Pill } from "@/components/ui";
+import { updateProfileAction } from "@/server/auth-actions";
+import { ActionForm, FieldError } from "@/components/ActionForm";
+import { Alert, ButtonLink, Card, Pill, inputCls } from "@/components/ui";
 import { LogoutOthersForm } from "@/components/forms/AuthForms";
 import { ListingStatus } from "@/components/ListingStatus";
 import { formatMzPhone } from "@/lib/phone";
@@ -14,8 +15,7 @@ import { fmtDate, fmtDateTime } from "@/lib/dates";
 export const metadata = { title: "A minha conta" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ bemvindo?: string }> }) {
-  const me = await currentUser();
-  if (!me) redirect("/entrar?next=/conta");
+  const me = await requireUser("/conta");
   const sp = await searchParams;
   const [mine, sessions] = await Promise.all([
     listMyListings(me.id),
@@ -26,26 +26,46 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ b
   ]);
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-8 px-5 py-12">
-      {sp.bemvindo && <Alert kind="ok">Conta criada e número confirmado. Bem-vindo à Nhonga.</Alert>}
+      {sp.bemvindo && <Alert kind="ok">Conta criada. Bem-vindo à Nhonga! Complete o perfil abaixo para poder negociar.</Alert>}
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-3xl font-extrabold tracking-tight break-words">{me.displayName}</h1>
-          <p className="mt-1 text-muted">{formatMzPhone(me.phone)} · membro desde {fmtDate(me.createdAt)}</p>
+          <p className="mt-1 text-muted break-words">{me.username ? `@${me.username} · ` : ""}{me.email ?? (me.phone ? formatMzPhone(me.phone) : "")} · desde {fmtDate(me.createdAt)}</p>
         </div>
-        <ButtonLink href="/anuncios/novo">Criar anúncio</ButtonLink>
+        <div className="flex flex-wrap gap-2">
+          <ButtonLink href="/iniciar">INICIAR NHONGA</ButtonLink>
+          <ButtonLink href="/anuncios/novo" variant="secondary">Criar anúncio</ButtonLink>
+        </div>
       </div>
+
+      <Card className="p-6">
+        <h2 className="text-lg font-bold">Perfil</h2>
+        <ActionForm action={updateProfileAction} submit="Guardar perfil" pending="A guardar…" variant="secondary" className="mt-4 max-w-lg">
+          <>
+            <label htmlFor="displayName" className="text-[13px] font-semibold">Nome</label>
+            <input id="displayName" name="displayName" defaultValue={me.displayName} className={inputCls} />
+            <FieldError name="displayName" />
+            <label htmlFor="username" className="text-[13px] font-semibold">Nome de utilizador (é assim que os outros o convidam)</label>
+            <input id="username" name="username" defaultValue={me.username ?? ""} className={inputCls} />
+            <FieldError name="username" />
+            <label htmlFor="contactPhone" className="text-[13px] font-semibold">Número M-Pesa ou e-Mola para receber pagamentos e reembolsos</label>
+            <input id="contactPhone" name="contactPhone" type="tel" placeholder="84 123 4567" defaultValue={(me.contactPhone ? formatMzPhone(me.contactPhone) : "")} className={inputCls} />
+            <FieldError name="contactPhone" />
+          </>
+        </ActionForm>
+      </Card>
 
       <Card className="p-6">
         <h2 className="text-lg font-bold">Verificação</h2>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Pill tone="ok">Telefone verificado</Pill>
+          {me.googleSub && <Pill tone="ok">E-mail verificado (Google)</Pill>}
+          {me.phone ? <Pill tone="ok">Telefone verificado</Pill> : <Pill tone="muted">Telefone por verificar</Pill>}
           <Pill tone="muted">Identidade por verificar</Pill>
         </div>
-        <p className="mt-3 text-sm text-muted">Confirmar o telefone não é verificação de identidade.</p>
       </Card>
 
       <Card className="p-6">
-        <h2 className="text-lg font-bold">Os meus anúncios</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">Os meus anúncios</h2><Link href="/transacoes" className="text-sm font-semibold">Ver transações →</Link></div>
         {mine.length === 0 ? (
           <p className="mt-3 text-muted">Ainda não tem anúncios. <Link href="/anuncios/novo" className="font-semibold">Criar o primeiro</Link>.</p>
         ) : (

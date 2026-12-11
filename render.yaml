@@ -1,0 +1,34 @@
+# Render Blueprint: cria o site gratuito da Nhonga Seguro.
+# A base de dados fica na Neon (gratuita). Os segredos são preenchidos no painel do Render (sync: false).
+services:
+  - type: web
+    name: nhonga-seguro
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/saude
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_SECRET
+        generateValue: true
+      - key: APP_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: SMS_PROVIDER
+        value: none
+      - key: TRUST_PROXY
+        value: "1"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"

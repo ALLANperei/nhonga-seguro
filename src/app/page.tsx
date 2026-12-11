@@ -25,7 +25,7 @@ export default async function Home() {
             A Nhonga junta compradores e vendedores que não se conhecem numa sala privada: acordo escrito, pagamento verificado, entrega com provas e apoio em caso de disputa.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <ButtonLink href="/registar" className="px-6 py-4 text-base">Criar conta</ButtonLink>
+            <ButtonLink href="/entrar" className="px-6 py-4 text-base">Começar</ButtonLink>
             <ButtonLink href="/marketplace" variant="secondary" className="px-6 py-4 text-base">Explorar marketplace</ButtonLink>
           </div>
         </div>

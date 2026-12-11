@@ -7,11 +7,23 @@ import { sql } from "drizzle-orm";
 export const userStatus = pgEnum("user_status", ["pending_verification", "active", "suspended"]);
 export const otpPurpose = pgEnum("otp_purpose", ["register", "recover_pin"]);
 export const listingStatus = pgEnum("listing_status", ["pending_review", "published", "rejected", "paused", "sold"]);
+export const txStatus = pgEnum("tx_status", [
+  "invitation_pending", "negotiation", "awaiting_payment", "payment_under_review", "execution",
+  "delivery_submitted", "release_pending", "completed", "refund_pending", "refunded", "dispute_open", "cancelled",
+]);
+export const txRole = pgEnum("tx_role", ["buyer", "seller"]);
+export const payProvider = pgEnum("pay_provider", ["mpesa", "emola", "mcash"]);
+export const paymentStatus = pgEnum("payment_status", ["submitted", "confirmed", "rejected"]);
+export const payoutKind = pgEnum("payout_kind", ["release", "refund"]);
+export const commissionPayer = pgEnum("commission_payer", ["seller", "buyer", "split"]);
+export const disputeStatus = pgEnum("dispute_status", ["open", "resolved"]);
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
-  phone: varchar("phone", { length: 20 }).notNull(), // E.164, ex.: +258841234567
-  pinHash: text("pin_hash").notNull(), // argon2id; o PIN nunca é guardado
+  phone: varchar("phone", { length: 20 }), // E.164 verificado por SMS (quando houver fornecedor)
+  pinHash: text("pin_hash"), // argon2id; o PIN nunca é guardado
+  googleSub: varchar("google_sub", { length: 64 }),
+  contactPhone: varchar("contact_phone", { length: 20 }), // indicado pelo utilizador, não verificado
   displayName: varchar("display_name", { length: 80 }).notNull(),
   username: varchar("username", { length: 30 }),
   email: varchar("email", { length: 254 }),
@@ -22,6 +34,7 @@ export const users = pgTable("users", {
 }, (t) => [
   uniqueIndex("users_phone_uq").on(t.phone),
   uniqueIndex("users_username_uq").on(sql`lower(${t.username})`),
+  uniqueIndex("users_google_sub_uq").on(t.googleSub),
 ]);
 
 export const sessions = pgTable("sessions", {
@@ -101,3 +114,155 @@ export const securityEvents = pgTable("security_events", {
   details: jsonb("details"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ---------- Configuração da plataforma ----------
+export const paymentDestinations = pgTable("payment_destinations", {
+  id: serial("id").primaryKey(),
+  provider: payProvider("provider").notNull(),
+  number: varchar("number", { length: 20 }).notNull(),
+  holderName: varchar("holder_name", { length: 120 }).notNull().default(""),
+  instructions: text("instructions").notNull().default(""),
+  active: integer("active").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const platformSettings = pgTable("platform_settings", {
+  id: integer("id").primaryKey().default(1),
+  commissionBps: integer("commission_bps").notNull().default(2000), // 2000 = 20%
+  commissionPayer: commissionPayer("commission_payer").notNull().default("seller"),
+  paymentDeadlineHours: integer("payment_deadline_hours").notNull().default(48),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [check("settings_singleton", sql`${t.id} = 1`), check("settings_bps", sql`${t.commissionBps} between 0 and 5000`)]);
+
+// ---------- Transações ----------
+export const transactions = pgTable("transactions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ref: varchar("ref", { length: 24 }).notNull(),
+  listingId: uuid("listing_id").references(() => listings.id),
+  buyerId: uuid("buyer_id").references(() => users.id),
+  sellerId: uuid("seller_id").references(() => users.id),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  title: varchar("title", { length: 120 }).notNull(),
+  description: text("description").notNull(),
+  status: txStatus("status").notNull().default("invitation_pending"),
+  inviteTokenHash: char("invite_token_hash", { length: 64 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("tx_ref_uq").on(t.ref),
+  uniqueIndex("tx_invite_uq").on(t.inviteTokenHash),
+  index("tx_buyer_idx").on(t.buyerId), index("tx_seller_idx").on(t.sellerId), index("tx_status_idx").on(t.status),
+]);
+
+// Cada versão do acordo é imutável; uma alteração cria uma versão nova.
+export const agreements = pgTable("agreements", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  txId: uuid("tx_id").notNull().references(() => transactions.id),
+  version: integer("version").notNull(),
+  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  commissionBps: integer("commission_bps").notNull(),
+  commissionPayer: commissionPayer("commission_payer").notNull(),
+  deliveryTerms: text("delivery_terms").notNull(),
+  deliveryDays: integer("delivery_days").notNull(),
+  specialTerms: text("special_terms").notNull().default(""),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  buyerAcceptedAt: timestamp("buyer_accepted_at", { withTimezone: true }),
+  sellerAcceptedAt: timestamp("seller_accepted_at", { withTimezone: true }),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedBy: uuid("rejected_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("agreement_version_uq").on(t.txId, t.version), check("agreement_amount_pos", sql`${t.amountCents} > 0`)]);
+
+export const invoices = pgTable("invoices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  txId: uuid("tx_id").notNull().references(() => transactions.id),
+  agreementId: uuid("agreement_id").notNull().references(() => agreements.id),
+  totalCents: bigint("total_cents", { mode: "number" }).notNull(),        // o que o comprador paga
+  commissionCents: bigint("commission_cents", { mode: "number" }).notNull(),
+  sellerReceivesCents: bigint("seller_receives_cents", { mode: "number" }).notNull(),
+  dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("invoice_agreement_uq").on(t.agreementId)]);
+
+export const files = pgTable("files", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  txId: uuid("tx_id").notNull().references(() => transactions.id),
+  uploaderId: uuid("uploader_id").notNull().references(() => users.id),
+  kind: varchar("kind", { length: 20 }).notNull(), // receipt | delivery | dispute
+  mime: varchar("mime", { length: 40 }).notNull(),
+  size: integer("size").notNull(),
+  sha256: char("sha256", { length: 64 }).notNull(),
+  data: text("data_b64").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const payments = pgTable("payments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  txId: uuid("tx_id").notNull().references(() => transactions.id),
+  invoiceId: uuid("invoice_id").notNull().references(() => invoices.id),
+  provider: payProvider("provider").notNull(),
+  destinationId: integer("destination_id").notNull().references(() => paymentDestinations.id),
+  providerRef: varchar("provider_ref", { length: 40 }).notNull(),
+  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  paidAtText: varchar("paid_at_text", { length: 40 }).notNull(),
+  receiptFileId: uuid("receipt_file_id").references(() => files.id),
+  status: paymentStatus("status").notNull().default("submitted"),
+  submittedBy: uuid("submitted_by").notNull().references(() => users.id),
+  reviewedBy: uuid("reviewed_by"),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewNote: text("review_note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  // A mesma referência do M-Pesa/e-Mola não pode ser usada duas vezes (exceto se foi rejeitada).
+  uniqueIndex("payment_ref_uq").on(t.provider, sql`upper(${t.providerRef})`).where(sql`${t.status} <> 'rejected'`),
+  index("payment_status_idx").on(t.status),
+]);
+
+export const payouts = pgTable("payouts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  txId: uuid("tx_id").notNull().references(() => transactions.id),
+  kind: payoutKind("kind").notNull(),
+  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  commissionCents: bigint("commission_cents", { mode: "number" }).notNull().default(0),
+  provider: payProvider("provider").notNull(),
+  toNumber: varchar("to_number", { length: 20 }).notNull(),
+  reference: varchar("reference", { length: 60 }).notNull(),
+  note: text("note"),
+  recordedBy: uuid("recorded_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("payout_tx_uq").on(t.txId)]);
+
+export const disputes = pgTable("disputes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  txId: uuid("tx_id").notNull().references(() => transactions.id),
+  openedBy: uuid("opened_by").notNull().references(() => users.id),
+  reason: varchar("reason", { length: 60 }).notNull(),
+  details: text("details").notNull(),
+  previousStatus: txStatus("previous_status").notNull(),
+  status: disputeStatus("status").notNull().default("open"),
+  decision: payoutKind("decision"),
+  decisionNote: text("decision_note"),
+  decidedBy: uuid("decided_by"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Mensagens e acontecimentos da sala. Nunca são alterados nem apagados.
+export const txEvents = pgTable("tx_events", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  txId: uuid("tx_id").notNull().references(() => transactions.id),
+  actorId: uuid("actor_id"),
+  type: varchar("type", { length: 40 }).notNull(), // message | system
+  body: text("body").notNull(),
+  fileId: uuid("file_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("tx_events_tx_idx").on(t.txId, t.id)]);
+
+export const notifications = pgTable("notifications", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  txId: uuid("tx_id"),
+  text: text("text").notNull(),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("notif_user_idx").on(t.userId, t.id)]);

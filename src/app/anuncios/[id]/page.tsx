@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { currentUser } from "@/server/session";
 import { getListingForViewer } from "@/server/listings";
-import { Alert, Button, Card, Pill } from "@/components/ui";
+import { Alert, Button, ButtonLink, Card, Pill } from "@/components/ui";
 import { ListingStatus } from "@/components/ListingStatus";
 import { formatMzn } from "@/lib/money";
 import { fmtDate } from "@/lib/dates";
@@ -32,8 +32,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <Card className="flex flex-col gap-4 p-6">
           <span className="text-sm text-muted">Preço</span>
           <span className="text-3xl font-extrabold">{formatMzn(l.priceCents)}</span>
-          {/* A Fase 3 liga este botão ao assistente "Iniciar Nhonga". */}
-          <Button disabled={isOwner} title="Disponível na próxima fase">INICIAR NHONGA</Button>
+          {isOwner ? <Button disabled>INICIAR NHONGA</Button> : l.status === "published" ? <ButtonLink href={`/iniciar?anuncio=${l.id}`}>INICIAR NHONGA</ButtonLink> : null}
           <p className="text-xs text-muted">Combine e pague só dentro da Nhonga. Fora dela, não conseguimos proteger a transação.</p>
         </Card>
         <Card className="flex flex-col gap-2 p-6">

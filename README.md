@@ -50,9 +50,11 @@ npm run review -- <id-do-anuncio> rejeitar "motivo"
 | Marketplace com categorias, pesquisa, ordenação e páginas | Feito |
 | Criar anúncio (fica em revisão) e página do anúncio | Feito |
 | Perfil com verificação de telefone e lista de anúncios | Feito |
-| Login com Google | Não feito: aparece só quando estiver configurado |
+| Entrar com Google (OAuth com PKCE e verificação do id_token) | Feito |
 | Imagens nos anúncios | Não feito: precisa de armazenamento seguro de ficheiros (próxima fase) |
-| Iniciar Nhonga, salas, acordos, pagamentos, disputas, painel admin | Fases 3 a 7 |
+| Iniciar Nhonga, convites, sala, acordos com versões, fatura | Feito |
+| Pagamentos M-Pesa/e-Mola manuais, verificação, libertação, reembolso, disputas | Feito |
+| Painel de administração, notificações, app instalável (PWA) | Feito |
 
 ## Segurança já aplicada
 
@@ -87,3 +89,28 @@ nos URLs, acesso a anúncio de outra pessoa, bloqueio por força bruta, recupera
 - Preparar com um advogado os Termos, Privacidade, Pagamentos e Reembolsos (as páginas têm só um marcador).
 - Antes de aceitar dinheiro: confirmar com o Banco de Moçambique e um advogado se a Nhonga pode receber e guardar
   valores de clientes, ou se precisa de um parceiro de pagamentos autorizado.
+
+## Publicar (gratuito): Render + Neon + Google
+
+1. **Neon** (neon.com): crie um projeto (região Frankfurt) e copie a *connection string* (`postgresql://...sslmode=require`).
+2. **Google Cloud** (console.cloud.google.com): crie um projeto, configure o ecrã de consentimento OAuth (Externo,
+   nome "Nhonga Seguro") e crie um *ID de cliente OAuth* do tipo "Aplicação Web" com o URI de redirecionamento
+   `https://<o-seu-site>.onrender.com/api/auth/google/callback`.
+3. **GitHub**: coloque este código num repositório (privado serve).
+4. **Render** (render.com): *New → Blueprint*, escolha o repositório. O `render.yaml` cria o site gratuito.
+   Preencha: `DATABASE_URL` (Neon), `APP_URL` (`https://<o-seu-site>.onrender.com`), `GOOGLE_CLIENT_ID`,
+   `GOOGLE_CLIENT_SECRET`, `ADMIN_EMAILS` (o seu e-mail Google) e `SUPPORT_EMAIL`.
+5. Ao arrancar, o site cria as tabelas, as categorias, a comissão (20%, paga pelo vendedor) e os números de
+   pagamento iniciais (M-Pesa 85 580 8993, e-Mola 86 330 4061). Entre com o seu Google e complete em
+   **Admin → Números de pagamento** o nome do titular de cada número.
+
+O plano gratuito do Render adormece após 15 minutos sem visitas; a primeira visita seguinte demora ~1 minuto.
+
+## Fluxo de uma transação
+
+Iniciar Nhonga → convite (nome de utilizador ou link) → acordo com versões → aceitação das duas partes →
+fatura → pagamento M-Pesa/e-Mola + comprovativo → verificação manual pela administração → entrega →
+confirmação do comprador → a administração transfere ao vendedor e regista a referência → concluída.
+Cancelamento antes da entrega: reembolso total sem comissão. Disputa: decisão escrita da administração.
+
+Registos de mensagens, auditoria e transferências são só de acrescento (protegidos por *triggers* na base de dados).

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { phoneLoginEnabled } from "@/lib/env";
 import { AuthShell, Alert } from "@/components/ui";
 import { VerifyForm } from "@/components/forms/AuthForms";
 import { readPending } from "@/server/auth-actions";
@@ -7,6 +9,7 @@ import { maskMzPhone } from "@/lib/phone";
 export const metadata = { title: "Confirmar número" };
 
 export default async function Page() {
+  if (!phoneLoginEnabled()) redirect("/entrar");
   const p = await readPending("register");
   if (!p) {
     return (
