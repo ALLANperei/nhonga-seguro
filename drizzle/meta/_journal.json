@@ -50,6 +50,13 @@
       "when": 1797106672548,
       "tag": "0006_assistente",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797108600000,
+      "tag": "0007_limpar_teste",
+      "breakpoints": true
     }
   ]
 }
