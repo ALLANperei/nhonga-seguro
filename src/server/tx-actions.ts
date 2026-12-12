@@ -181,6 +181,7 @@ export async function respondAgreementAction(_: FormState, fd: FormData): Promis
   const a = await latestAgreement(l.tx.id);
   if (!a || a.id !== str(fd, "agreementId", 40) || a.rejectedAt) return { error: "Esta versão já não é a atual. Atualize a página." };
   const col = l.role === "buyer" ? schema.agreements.buyerAcceptedAt : schema.agreements.sellerAcceptedAt;
+  if (str(fd, "decision", 10) !== "rejeitar" && str(fd, "rules", 5) !== "on") return { fieldErrors: { rules: "Confirme que leu as regras de segurança." } };
 
   if (str(fd, "decision", 10) === "rejeitar") {
     const reason = str(fd, "reason", 500).trim();
@@ -482,6 +483,15 @@ export async function updateSettingsAction(_: FormState, fd: FormData): Promise<
   await audit({ actorUserId: a.id, action: "settings.updated", entityType: "settings", entityId: "1", metadata: { pct, payer, hours }, ip: await clientIp() });
   revalidatePath("/admin/configuracao");
   return { notice: "Guardado. Só se aplica a acordos novos." };
+}
+
+export async function updatePaymentModeAction(_: FormState, fd: FormData): Promise<FormState> {
+  const a = await admin();
+  const allow = str(fd, "allowManual", 5) === "on";
+  await db.update(schema.platformSettings).set({ allowManualPayments: allow, updatedAt: new Date() }).where(eq(schema.platformSettings.id, 1));
+  await audit({ actorUserId: a.id, action: "settings.payment_mode", entityType: "settings", entityId: "1", metadata: { allowManual: allow }, ip: await clientIp() });
+  revalidatePath("/admin/configuracao");
+  return { notice: allow ? "Pagamento manual (comprovativo) disponível como alternativa." : "Só pagamento automático pelo RIHA." };
 }
 
 export async function markNotificationsReadAction() {

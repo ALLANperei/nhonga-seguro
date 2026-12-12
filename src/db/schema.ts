@@ -1,6 +1,6 @@
 import {
   pgTable, pgEnum, uuid, varchar, text, timestamp, integer, bigint, bigserial,
-  serial, jsonb, char, uniqueIndex, index, check,
+  serial, jsonb, char, boolean, uniqueIndex, index, check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -12,7 +12,7 @@ export const txStatus = pgEnum("tx_status", [
   "delivery_submitted", "release_pending", "completed", "refund_pending", "refunded", "dispute_open", "cancelled",
 ]);
 export const txRole = pgEnum("tx_role", ["buyer", "seller"]);
-export const payProvider = pgEnum("pay_provider", ["mpesa", "emola", "mcash"]);
+export const payProvider = pgEnum("pay_provider", ["mpesa", "emola", "mcash", "riha"]);
 export const paymentStatus = pgEnum("payment_status", ["submitted", "confirmed", "rejected"]);
 export const payoutKind = pgEnum("payout_kind", ["release", "refund"]);
 export const commissionPayer = pgEnum("commission_payer", ["seller", "buyer", "split"]);
@@ -134,6 +134,8 @@ export const platformSettings = pgTable("platform_settings", {
   commissionBps: integer("commission_bps").notNull().default(2000), // 2000 = 20%
   commissionPayer: commissionPayer("commission_payer").notNull().default("seller"),
   paymentDeadlineHours: integer("payment_deadline_hours").notNull().default(48),
+  // Com o RIHA ligado, permitir também o pagamento manual por comprovativo (reserva).
+  allowManualPayments: boolean("allow_manual_payments").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [check("settings_singleton", sql`${t.id} = 1`), check("settings_bps", sql`${t.commissionBps} between 0 and 5000`)]);
 
@@ -204,7 +206,7 @@ export const payments = pgTable("payments", {
   txId: uuid("tx_id").notNull().references(() => transactions.id),
   invoiceId: uuid("invoice_id").notNull().references(() => invoices.id),
   provider: payProvider("provider").notNull(),
-  destinationId: integer("destination_id").notNull().references(() => paymentDestinations.id),
+  destinationId: integer("destination_id").references(() => paymentDestinations.id), // null nos pagamentos RIHA
   providerRef: varchar("provider_ref", { length: 40 }).notNull(),
   amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
   paidAtText: varchar("paid_at_text", { length: 40 }).notNull(),
@@ -214,6 +216,8 @@ export const payments = pgTable("payments", {
   reviewedBy: uuid("reviewed_by"),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   reviewNote: text("review_note"),
+  gatewayPaymentId: varchar("gateway_payment_id", { length: 60 }), // pay_… do RIHA
+  gatewayFeeCents: bigint("gateway_fee_cents", { mode: "number" }),  // taxa do RIHA (6%), paga pela Nhonga
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   // A mesma referência do M-Pesa/e-Mola não pode ser usada duas vezes (exceto se foi rejeitada).
@@ -281,3 +285,29 @@ export const listingImages = pgTable("listing_images", {
   data: text("data_b64").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("listing_images_listing_idx").on(t.listingId, t.position)]);
+
+// ---------- RIHA (pagamentos automáticos) ----------
+/** Cada sessão de pagamento criada no RIHA para uma fatura. */
+export const gatewayCheckouts = pgTable("gateway_checkouts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  txId: uuid("tx_id").notNull().references(() => transactions.id),
+  invoiceId: uuid("invoice_id").notNull().references(() => invoices.id),
+  buyerId: uuid("buyer_id").notNull().references(() => users.id),
+  sessionId: varchar("session_id", { length: 80 }).notNull(),
+  url: text("url").notNull(),
+  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("open"), // open | completed | expired | failed
+  failureCode: varchar("failure_code", { length: 40 }),
+  livemode: boolean("livemode").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("gw_session_uq").on(t.sessionId), index("gw_invoice_idx").on(t.invoiceId)]);
+
+/** Eventos recebidos do RIHA (para ignorar repetidos e para auditoria). */
+export const gatewayEvents = pgTable("gateway_events", {
+  id: varchar("id", { length: 80 }).primaryKey(),
+  type: varchar("type", { length: 60 }).notNull(),
+  livemode: boolean("livemode").notNull(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+});

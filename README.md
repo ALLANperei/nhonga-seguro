@@ -106,6 +106,16 @@ nos URLs, acesso a anúncio de outra pessoa, bloqueio por força bruta, recupera
 
 O plano gratuito do Render adormece após 15 minutos sem visitas; a primeira visita seguinte demora ~1 minuto.
 
+## Pagamentos automáticos: RIHA (riha.co.mz)
+
+- Ligado quando existem `RIHA_SECRET_KEY` (sk_test_… ou sk_live_…) e `RIHA_WEBHOOK_SECRET` (whsec_…). Sem elas, fica o pagamento manual por comprovativo.
+- Fluxo: `startRihaCheckoutAction` (src/server/riha-actions.ts) cria `POST /v1/checkout/sessions` com `Idempotency-Key`, `client_reference_id` = ref da Nhonga e `metadata` (tx_id, invoice_id) → o comprador paga em pay.riha.co.mz → webhook `POST /api/pagamentos/riha` (assinatura `Riha-Signature: t=…,v1=…`, HMAC-SHA256 de `t.corpo`, tolerância 5 min) e/ou regresso a `/t/[ref]/pagar?sessao=cs_…`.
+- `settleSession` (src/server/riha.ts) só confirma depois de `GET /v1/checkout/sessions/:id` e `GET /v1/payments/:id`, e só se valor, moeda, referência, sessão e modo baterem certo. É idempotente (índice único na referência do pagamento). Pagamentos que chegam a uma Nhonga cancelada geram aviso à administração.
+- Tabelas: `gateway_checkouts`, `gateway_events`; `payments.provider = 'riha'` com `gateway_payment_id` e `gateway_fee_cents` (6%, absorvidos pela comissão da Nhonga).
+- Limites do RIHA: levantamentos só para a conta bancária do comerciante; reembolsos por API só em modo de teste. A transferência ao vendedor e os reembolsos continuam manuais (registados no painel).
+- Teste local: `python3 tests/e2e/riha_mock.py` (porta 4010) e arrancar com `RIHA_SECRET_KEY=sk_test_mock123 RIHA_WEBHOOK_SECRET=whsec_mock456 RIHA_API_BASE=http://localhost:4010/v1`; depois `python3 tests/e2e/riha.py`.
+- Regras de segurança: fonte única em `src/lib/safety.ts`, página `/seguranca`, componente `SafetyBox` em cada passo; aceitar o acordo e pagar exigem confirmar as regras.
+
 ## Fluxo de uma transação
 
 Iniciar Nhonga → convite (nome de utilizador ou link) → acordo com versões → aceitação das duas partes →

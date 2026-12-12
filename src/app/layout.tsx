@@ -24,6 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-muted">
             <span>© {new Date().getFullYear()} Nhonga Seguro · Maputo, Moçambique</span>
             <div className="flex flex-wrap gap-5">
+              <Link href="/seguranca" className="font-semibold text-white hover:text-brand-bright">Regras de segurança</Link>
               <Link href="/termos" className="text-muted hover:text-white">Termos</Link>
               <Link href="/privacidade" className="text-muted hover:text-white">Privacidade</Link>
               <Link href="/pagamentos" className="text-muted hover:text-white">Pagamentos e reembolsos</Link>

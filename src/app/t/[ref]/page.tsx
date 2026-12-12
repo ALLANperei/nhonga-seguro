@@ -14,6 +14,8 @@ import { ActionForm, FieldError } from "@/components/ActionForm";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { CopyButton } from "@/components/CopyButton";
 import { Alert, ButtonLink, Card, Pill, inputCls } from "@/components/ui";
+import { SafetyBox } from "@/components/SafetyBox";
+import { rihaEnabled } from "@/lib/env";
 import { formatMzn } from "@/lib/money";
 import { formatMzPhone } from "@/lib/phone";
 import { fmtDateTime } from "@/lib/dates";
@@ -35,7 +37,7 @@ function Row({ k, v, strong }: { k: string; v: React.ReactNode; strong?: boolean
 
 const ta = `${inputCls} h-auto py-3 leading-relaxed`;
 
-export default async function Room({ params, searchParams }: { params: Promise<{ ref: string }>; searchParams: Promise<{ convite?: string }> }) {
+export default async function Room({ params, searchParams }: { params: Promise<{ ref: string }>; searchParams: Promise<{ convite?: string; pago?: string }> }) {
   const [{ ref }, sp] = await Promise.all([params, searchParams]);
   const me = await requireUser(`/t/${ref}`);
   const loaded = await loadTxFor(ref, me);
@@ -96,8 +98,14 @@ export default async function Room({ params, searchParams }: { params: Promise<{
           </Card>
         )}
 
+        {sp.pago && role === "buyer" && <Alert kind="ok"><b>Pagamento recebido e confirmado.</b> O dinheiro fica guardado pela Nhonga até confirmar a entrega.</Alert>}
         {/* Próximo passo */}
-        <NextStep st={st} role={role} myAccepted={!!myAccepted} hasOther={!!other} />
+        <NextStep st={st} role={role} myAccepted={!!myAccepted} hasOther={!!other} auto={rihaEnabled()} />
+        {/* Regras de segurança do passo atual */}
+        {role === "seller" && ["invitation_pending", "negotiation", "awaiting_payment", "payment_under_review"].includes(st) && <SafetyBox who="seller" pick={[0, 1, 2]} compact />}
+        {role === "seller" && st === "execution" && <SafetyBox who="seller" title="Antes de entregar" pick={[1, 0]} />}
+        {role === "buyer" && ["invitation_pending", "negotiation"].includes(st) && <SafetyBox who="buyer" pick={[0, 1, 3]} compact />}
+        {role === "buyer" && st === "delivery_submitted" && <SafetyBox who="buyer" title="Antes de confirmar a entrega" pick={[2, 3]} />}
 
         {/* Convite por nome de utilizador */}
         {st === "invitation_pending" && isParty && tx.createdBy !== me.id && (
@@ -169,7 +177,13 @@ export default async function Room({ params, searchParams }: { params: Promise<{
             {isParty && st === "negotiation" && !agreement.rejectedAt && !myAccepted && (
               <div className="flex flex-col gap-2 border-t border-line pt-3">
                 {role === "seller" && !seller?.contactPhone && <Alert kind="info">Para aceitar, indique primeiro no <Link href="/conta">seu perfil</Link> o número M-Pesa ou e-Mola onde quer receber.</Alert>}
-                <ActionForm action={respondAgreementAction} hidden={{ txId: tx.id, agreementId: agreement.id, decision: "aceitar" }} submit="ACEITAR ACORDO" pending="A aceitar…" />
+                <ActionForm action={respondAgreementAction} hidden={{ txId: tx.id, agreementId: agreement.id, decision: "aceitar" }} submit="ACEITAR ACORDO" pending="A aceitar…">
+                  <label className="flex items-start gap-2 text-sm text-white">
+                    <input type="checkbox" name="rules" className="mt-1 h-4 w-4 accent-[#C6283D]" />
+                    <span>Li as <a href="/seguranca" target="_blank" className="font-bold text-brand-bright underline">regras de segurança</a> e vou {role === "seller" ? "entregar só depois de a Nhonga confirmar o pagamento" : "pagar e falar só dentro da Nhonga"}.</span>
+                  </label>
+                  <FieldError name="rules" />
+                </ActionForm>
                 <ActionForm action={respondAgreementAction} hidden={{ txId: tx.id, agreementId: agreement.id, decision: "rejeitar" }} submit="REJEITAR ACORDO" pending="…" variant="ghost">
                   <label htmlFor="reason" className="text-[13px] font-semibold">Motivo da rejeição (opcional)</label>
                   <input id="reason" name="reason" maxLength={500} className={inputCls} />
@@ -214,7 +228,7 @@ export default async function Room({ params, searchParams }: { params: Promise<{
               <div className="my-1 h-px bg-line" />
               <Row k="Total a pagar" v={formatMzn(invoice.totalCents)} strong />
               <Row k="Prazo de pagamento" v={fmtDateTime(invoice.dueAt)} />
-              {role === "buyer" && st === "awaiting_payment" && <ButtonLink href={`/t/${tx.ref}/pagar`} className="mt-2 w-full">EFETUAR PAGAMENTO</ButtonLink>}
+              {role === "buyer" && st === "awaiting_payment" && <ButtonLink href={`/t/${tx.ref}/pagar`} className="mt-2 w-full">{rihaEnabled() ? "PAGAR AGORA" : "EFETUAR PAGAMENTO"}</ButtonLink>}
             </div>
           </Card>
         )}
@@ -241,6 +255,7 @@ export default async function Room({ params, searchParams }: { params: Promise<{
           <Card className="flex flex-col gap-3 p-5">
             <h2 className="font-bold">Recebeu o que foi combinado?</h2>
             <p className="text-sm text-muted">Confirme só depois de verificar a entrega. Se houver um problema, abra uma disputa.</p>
+            <Alert kind="info"><b>Atenção:</b> ao confirmar, a Nhonga liberta o dinheiro ao vendedor. Esta ação não se desfaz.</Alert>
             <ActionForm action={confirmDeliveryAction} hidden={{ txId: tx.id }} submit="Confirmar receção" pending="A confirmar…" />
           </Card>
         )}
@@ -359,11 +374,13 @@ export default async function Room({ params, searchParams }: { params: Promise<{
   );
 }
 
-function NextStep({ st, role, myAccepted, hasOther }: { st: TxStatus; role: "buyer" | "seller" | "admin"; myAccepted: boolean; hasOther: boolean }) {
+function NextStep({ st, role, myAccepted, hasOther, auto }: { st: TxStatus; role: "buyer" | "seller" | "admin"; myAccepted: boolean; hasOther: boolean; auto: boolean }) {
   const t: Partial<Record<TxStatus, string>> = {
     invitation_pending: hasOther ? "A aguardar que a outra parte aceite o convite." : "Envie o link de convite à outra parte.",
     negotiation: myAccepted ? "Aceitou o acordo. A aguardar a outra parte." : "Reveja o acordo. Aceite, rejeite ou proponha uma alteração.",
-    awaiting_payment: role === "buyer" ? "Efetue o pagamento e envie o comprovativo." : "A aguardar o pagamento do comprador. Não comece antes de a Nhonga confirmar o pagamento.",
+    awaiting_payment: role === "buyer"
+      ? (auto ? "Carregue em \"Pagar agora\" e confirme com o PIN no seu telemóvel. A confirmação é automática." : "Efetue o pagamento e envie o comprovativo.")
+      : "A aguardar o pagamento do comprador. Não entregue nada antes de aparecer \"Pagamento confirmado\" aqui na sala.",
     payment_under_review: "A equipa Nhonga está a verificar o pagamento na conta oficial.",
     execution: role === "seller" ? "Pagamento confirmado. Já pode iniciar a execução da transação." : "Pagamento confirmado. O vendedor está a preparar a entrega.",
     delivery_submitted: role === "buyer" ? "O vendedor submeteu a entrega. Verifique e confirme." : "Aguardamos a confirmação do comprador.",

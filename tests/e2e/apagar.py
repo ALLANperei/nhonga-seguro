@@ -1,7 +1,7 @@
 # Apagar anúncios: vendedor (dono), outro utilizador (proibido), admin, e bloqueio com Nhonga em curso.
 import re, subprocess, time
 from playwright.sync_api import sync_playwright
-B="http://localhost:3100"; R=[]
+B="http://localhost:3100"; R=[]; REF=str(int(time.time()))[-8:]
 def check(n,c): R.append((n,bool(c))); print(("PASS " if c else "FAIL ")+n)
 def psql(q): return subprocess.run(["psql","-h","/tmp","-U","postgres","-d","nhonga","-tAc",q],capture_output=True,text=True).stdout.strip()
 def login(b,email,w=390):
@@ -41,15 +41,15 @@ with sync_playwright() as pw:
     # 4) bloqueio: Nhonga em curso com o anúncio
     intr.goto(f"{B}/iniciar?anuncio={d}")
     check("comprador abre /iniciar com o anúncio", intr.get_by_role("button",name="Criar sala e enviar convite").count()==1)
-    psql(f"insert into transactions (ref, listing_id, buyer_id, seller_id, created_by, title, description, status) select 'NHONGA-TESTE-APG', '{d}', u.id, l.seller_id, u.id, 'x', 'y', 'negotiation' from users u, listings l where u.email='intruso@teste.com' and l.id='{d}'")
+    psql(f"insert into transactions (ref, listing_id, buyer_id, seller_id, created_by, title, description, status) select 'NHONGA-T-{REF}', '{d}', u.id, l.seller_id, u.id, 'x', 'y', 'negotiation' from users u, listings l where u.email='intruso@teste.com' and l.id='{d}'")
     sel.goto(f"{B}/anuncios/{d}"); apagar(sel); sel.wait_for_selector("text=Nhonga em curso", timeout=8000)
     check("não apaga com Nhonga em curso", psql(f"select count(*) from listings where id='{d}'")=="1")
-    psql("update transactions set status='completed' where ref='NHONGA-TESTE-APG'")
+    psql(f"update transactions set status='completed' where ref='NHONGA-T-{REF}'")
     # 5) admin apaga (Nhonga já terminada fica guardada) e o vendedor é avisado
     adm.goto(B+"/admin"); adm.screenshot(path="/home/claude/e2e/apagar-admin.png", full_page=True)
     adm.goto(f"{B}/anuncios/{d}"); apagar(adm); adm.wait_for_url("**/admin?apagado=1", timeout=10000)
     check("admin apagou o anúncio", psql(f"select count(*) from listings where id='{d}'")=="0")
-    check("Nhonga terminada continua guardada (sem ligação)", psql("select count(*) from transactions where ref='NHONGA-TESTE-APG' and listing_id is null")=="1")
+    check("Nhonga terminada continua guardada (sem ligação)", psql(f"select count(*) from transactions where ref='NHONGA-T-{REF}' and listing_id is null")=="1")
     check("vendedor recebe notificação", psql("select count(*) from notifications n join users u on u.id=n.user_id where u.email='vend2@teste.com' and n.text like '%removido pela administração%'")=="1")
     check("registo de auditoria", psql(f"select count(*) from audit_logs where entity_id='{d}' and action='listing.deleted_by_admin'")=="1")
     check("anúncio apagado dá 404", b.new_context().new_page().goto(f"{B}/anuncios/{d}").status==404)

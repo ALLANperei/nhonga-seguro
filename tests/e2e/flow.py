@@ -55,7 +55,7 @@ with sync_playwright() as pw:
     sel.get_by_text("Propor alteração (nova versão)").click()
     sel.fill("#p-amount", "32 000"); act(sel, "Enviar nova versão", "Versão 2 enviada")
     buy.goto(f"{B}/t/{ref}"); check("comprador vê versão 2", buy.get_by_text("Acordo · versão 2").count() > 0)
-    act(buy, "ACEITAR ACORDO"); buy.wait_for_selector("text=Fatura")
+    buy.check("input[name=rules]"); act(buy, "ACEITAR ACORDO"); buy.wait_for_selector("text=Fatura")
     check("acordo aceite por ambos -> aguardando pagamento", status(ref) == "awaiting_payment")
     inv = psql(f"select total_cents, commission_cents, seller_receives_cents from invoices i join transactions t on t.id=i.tx_id where t.ref='{ref}'")
     check(f"fatura 32 000 MT, comissão 20% = 6 400, vendedor recebe 25 600 ({inv})", inv == "3200000|640000|2560000")
@@ -115,7 +115,7 @@ with sync_playwright() as pw:
     buy.goto(B + "/iniciar"); buy.fill("#counterpart", "@vendedora"); buy.fill("#title", "Website WordPress")
     buy.fill("#description", "Website de 5 páginas para restaurante."); buy.fill("#amount", "10 000"); buy.fill("#deliveryTerms", "Website publicado e acessos entregues.")
     act(buy, "Criar sala e enviar convite"); buy.wait_for_url(re.compile(r".*/t/NHONGA-[\d-]+$")); ref3 = buy.url.rsplit("/", 1)[1]
-    sel.goto(f"{B}/t/{ref3}"); act(sel, "Aceitar convite"); sel.wait_for_url(f"**/t/{ref3}"); act(sel, "ACEITAR ACORDO"); time.sleep(1.5)
+    sel.goto(f"{B}/t/{ref3}"); act(sel, "Aceitar convite"); sel.wait_for_url(f"**/t/{ref3}"); sel.check("input[name=rules]"); act(sel, "ACEITAR ACORDO"); time.sleep(1.5)
     check("tx3 aguarda pagamento", status(ref3) == "awaiting_payment")
     buy.goto(f"{B}/t/{ref3}/pagar"); buy.select_option("#provider", "mpesa"); buy.fill("#providerRef", "8kj2abc123"); buy.fill("#amount", "10 000"); buy.fill("#paidAt", "ontem"); buy.set_input_files("#receipt", PNG)
     act(buy, "SUBMETER COMPROVATIVO", "já foi submetida"); check("referência M-Pesa repetida recusada (maiúsc./minúsc.)", True)

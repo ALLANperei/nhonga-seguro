@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { currentUser } from "@/server/session";
 import { leafCategories } from "@/server/listings";
 import { ListingForm } from "@/components/forms/ListingForm";
+import { SafetyBox } from "@/components/SafetyBox";
 
 export const metadata = { title: "Criar anúncio" };
 
@@ -14,6 +15,7 @@ export default async function Page() {
         <h1 className="text-3xl font-extrabold tracking-tight">Criar anúncio</h1>
         <p className="mt-2 text-muted">Descreva com honestidade. As condições que escrever aqui servem de base ao acordo.</p>
       </div>
+      <SafetyBox who="seller" />
       <ListingForm groups={groups.map((g) => ({ id: g.id, name: g.name, children: g.children.map((c) => ({ id: c.id, name: c.name })) }))} />
     </main>
   );

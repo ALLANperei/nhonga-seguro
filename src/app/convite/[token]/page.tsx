@@ -4,6 +4,7 @@ import { requireUser } from "@/server/session";
 import { respondInviteAction } from "@/server/tx-actions";
 import { latestAgreement } from "@/server/tx";
 import { ActionForm } from "@/components/ActionForm";
+import { SafetyBox } from "@/components/SafetyBox";
 import { Alert, AuthShell, Card } from "@/components/ui";
 import { sha256 } from "@/lib/crypto";
 import { formatMzn } from "@/lib/money";
@@ -27,6 +28,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
         {a && <p className="text-lg font-extrabold">{formatMzn(a.amountCents)}</p>}
       </Card>
       <p className="text-sm text-muted">Ao aceitar, entra na sala privada. O acordo ainda pode ser negociado antes de qualquer pagamento.</p>
+      <SafetyBox who="all" pick={[0, 1, 4]} compact />
       <ActionForm action={respondInviteAction} hidden={{ token, decision: "aceitar" }} submit="Aceitar convite" pending="A aceitar…" />
       <ActionForm action={respondInviteAction} hidden={{ token, decision: "recusar" }} submit="Recusar" pending="…" variant="ghost" />
     </AuthShell>

@@ -25,11 +25,12 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       .from(schema.listings).innerJoin(schema.users, eq(schema.users.id, schema.listings.sellerId))
       .where(eq(schema.listings.status, "pending_review")).orderBy(schema.listings.createdAt).limit(50),
     db.select().from(schema.transactions).orderBy(desc(schema.transactions.updatedAt)).limit(30),
-    db.execute<{ completed: number; volume: string; commissions: string; refunds: string }>(sql`
+    db.execute<{ completed: number; volume: string; commissions: string; refunds: string; fees: string }>(sql`
       select (select count(*)::int from transactions where status = 'completed') as completed,
              coalesce((select sum(amount_cents + commission_cents) from payouts where kind = 'release'), 0)::text as volume,
              coalesce((select sum(commission_cents) from payouts where kind = 'release'), 0)::text as commissions,
-             coalesce((select sum(amount_cents) from payouts where kind = 'refund'), 0)::text as refunds`),
+             coalesce((select sum(amount_cents) from payouts where kind = 'refund'), 0)::text as refunds,
+             coalesce((select sum(gateway_fee_cents) from payments where provider = 'riha' and status = 'confirmed'), 0)::text as fees`),
     db.select({ id: schema.listings.id, title: schema.listings.title, priceCents: schema.listings.priceCents, status: schema.listings.status, seller: schema.users.displayName })
       .from(schema.listings).innerJoin(schema.users, eq(schema.users.id, schema.listings.sellerId))
       .where(ne(schema.listings.status, "pending_review")).orderBy(desc(schema.listings.createdAt)).limit(100),
@@ -43,8 +44,8 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         <ButtonLink href="/admin/configuracao" variant="secondary">Números de pagamento e comissão</ButtonLink>
       </div>
       {sp.apagado && <Alert kind="ok">Anúncio apagado. O vendedor foi avisado.</Alert>}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[["Transações concluídas", String(t.completed)], ["Volume concluído", formatMzn(Number(t.volume))], ["Comissões recebidas", formatMzn(Number(t.commissions))], ["Reembolsos feitos", formatMzn(Number(t.refunds))]].map(([k, v]) => (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {[["Transações concluídas", String(t.completed)], ["Volume concluído", formatMzn(Number(t.volume))], ["Comissões recebidas", formatMzn(Number(t.commissions))], ["Reembolsos feitos", formatMzn(Number(t.refunds))], ["Taxas RIHA (6%)", formatMzn(Number(t.fees))]].map(([k, v]) => (
           <Card key={k} className="p-5"><p className="text-sm text-muted">{k}</p><p className="mt-1 text-2xl font-extrabold">{v}</p></Card>
         ))}
       </div>

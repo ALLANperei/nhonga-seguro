@@ -29,7 +29,19 @@ export const STATUS_TONE: Record<TxStatus, "pending" | "info" | "ok" | "danger" 
   refund_pending: "pending", refunded: "muted", dispute_open: "danger", cancelled: "muted",
 };
 
-export const PROVIDER_LABEL = { mpesa: "M-Pesa", emola: "e-Mola", mcash: "M-Cash" } as const;
+export const PROVIDER_LABEL = { mpesa: "M-Pesa", emola: "e-Mola", mcash: "M-Cash", riha: "RIHA (M-Pesa · e-Mola · BIM)" } as const;
+
+/** Mensagens dos motivos de falha do RIHA, em linguagem simples. */
+export const RIHA_FAILURE: Record<string, string> = {
+  pin_incorrect: "O PIN foi introduzido errado.",
+  insufficient_funds: "Saldo insuficiente na carteira.",
+  customer_timeout: "O pedido de PIN expirou sem resposta.",
+  customer_cancelled: "O pagamento foi cancelado no telemóvel.",
+  card_declined: "O cartão foi recusado.",
+  operator_unavailable: "A operadora está indisponível. Tente de novo daqui a pouco.",
+  operator_timeout: "A operadora não respondeu a tempo. Tente de novo.",
+  operator_no_record: "A operadora não registou o pagamento. Nada foi cobrado.",
+};
 
 /** Que estados cada ação aceita. O servidor confirma sempre com UPDATE ... WHERE status = <esperado>. */
 export const CAN = {

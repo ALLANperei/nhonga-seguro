@@ -69,5 +69,5 @@ export async function currentInvoice(txId: string) {
 
 export async function settings() {
   const [s] = await db.select().from(schema.platformSettings).where(eq(schema.platformSettings.id, 1)).limit(1);
-  return s ?? { id: 1, commissionBps: 2000, commissionPayer: "seller" as const, paymentDeadlineHours: 48, updatedAt: new Date() };
+  return s ?? { id: 1, commissionBps: 2000, commissionPayer: "seller" as const, paymentDeadlineHours: 48, allowManualPayments: true, updatedAt: new Date() };
 }
