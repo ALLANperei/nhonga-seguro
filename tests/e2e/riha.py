@@ -1,5 +1,6 @@
 # Pagamentos automáticos RIHA (contra o RIHA simulado em :4010) + regras de segurança.
 import json, re, subprocess, time, urllib.request
+from wizard_helper import wizard
 from playwright.sync_api import sync_playwright
 B = "http://localhost:3100"; M = "http://localhost:4010"; R = []
 U = str(int(time.time()))[-6:]
@@ -20,9 +21,8 @@ def act(p, name, wait_text=None):
 status = lambda ref: psql(f"select status from transactions where ref='{ref}'")
 
 def new_tx(buy, sel, title, amount, check_rules=True):
-    buy.goto(B + "/iniciar"); pick_user(buy, f"@vend{U}"); buy.fill("#title", title)
-    buy.fill("#description", "Descrição do serviço digital combinado entre as partes."); buy.fill("#amount", amount); buy.fill("#deliveryTerms", "Entrega de todos os acessos pela sala.")
-    act(buy, "Criar sala e enviar convite"); buy.wait_for_url(re.compile(r".*/t/NHONGA-[\d-]+$")); ref = buy.url.rsplit("/", 1)[1]
+    wizard(buy, B, counterpart=f"vend{U}", title=title, amount=amount)
+    buy.wait_for_url(re.compile(r".*/t/NHONGA-[\d-]+$")); ref = buy.url.rsplit("/", 1)[1]
     sel.goto(f"{B}/t/{ref}"); act(sel, "Aceitar convite"); sel.wait_for_url(f"**/t/{ref}")
     if check_rules: sel.check("input[name=rules]")
     act(sel, "ACEITAR ACORDO"); time.sleep(1.5)
@@ -53,9 +53,8 @@ with sync_playwright() as pw:
     sel.goto(B + "/anuncios/novo"); check("regras para vendedor ao criar anúncio", sel.get_by_text("Regras de segurança para quem vende").count() == 1)
 
     # aceitar acordo sem marcar as regras é recusado
-    buy.goto(B + "/iniciar"); pick_user(buy, f"@vend{U}"); buy.fill("#title", "Gestão de página Facebook")
-    buy.fill("#description", "Descrição do serviço digital combinado entre as partes."); buy.fill("#amount", "3 000"); buy.fill("#deliveryTerms", "Entrega de todos os acessos pela sala.")
-    act(buy, "Criar sala e enviar convite"); buy.wait_for_url(re.compile(r".*/t/NHONGA-[\d-]+$")); ref = buy.url.rsplit("/", 1)[1]
+    wizard(buy, B, counterpart=f"vend{U}", title="Gestão de página Facebook", amount="3 000")
+    buy.wait_for_url(re.compile(r".*/t/NHONGA-[\d-]+$")); ref = buy.url.rsplit("/", 1)[1]
     sel.goto(f"{B}/t/{ref}"); act(sel, "Aceitar convite"); sel.wait_for_url(f"**/t/{ref}")
     check("vendedor vê regras antes do pagamento", sel.get_by_text("Regras de segurança para quem vende").count() == 1)
     act(sel, "ACEITAR ACORDO", "Confirme que leu as regras"); check("aceitar sem regras é recusado", status(ref) == "negotiation")

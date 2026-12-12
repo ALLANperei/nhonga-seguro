@@ -21,6 +21,7 @@ import { formatMzPhone } from "@/lib/phone";
 import { fmtDateTime } from "@/lib/dates";
 import { env } from "@/lib/env";
 import { ReviewForm } from "@/components/ReviewForm";
+import { kindById, PAY_METHODS } from "@/lib/nhonga-kinds";
 import { Stars } from "@/components/Stars";
 import { myReviewFor } from "@/server/reviews";
 import { CAN, DISPUTE_REASONS, PROVIDER_LABEL, STATUS_LABEL, STATUS_TONE, type TxStatus } from "@/lib/tx-rules";
@@ -176,6 +177,12 @@ export default async function Room({ params, searchParams }: { params: Promise<{
               <h2 className="font-bold">Acordo · versão {agreement.version}</h2>
               {agreement.rejectedAt ? <Pill tone="danger">Rejeitado</Pill> : agreement.buyerAcceptedAt && agreement.sellerAcceptedAt ? <Pill tone="ok">Aceite por ambos</Pill> : <Pill tone="pending">Por aceitar</Pill>}
             </div>
+            {kindById(tx.kind) && <Row k="O que se negoceia" v={kindById(tx.kind)!.label} />}
+            {kindById(tx.kind)?.questions.filter((q) => (tx.details as Record<string, string> | null)?.[q.key]).map((q) => {
+              const v = (tx.details as Record<string, string>)[q.key];
+              return <Row key={q.key} k={q.short} v={q.type === "yesno" ? (v === "sim" ? "Sim" : "Não") : q.type === "percent" ? `${v}%` : v} />;
+            })}
+            {tx.paymentMethod && <Row k="Pagamento combinado" v={PAY_METHODS.find((m) => m.id === tx.paymentMethod)?.label ?? tx.paymentMethod} />}
             <Row k="Valor acordado" v={formatMzn(agreement.amountCents)} />
             <Row k="Comissão Nhonga" v={`${agreement.commissionBps / 100}% · ${PAYER[agreement.commissionPayer]}`} />
             <Row k="Prazo de entrega" v={`${agreement.deliveryDays} dia(s) após o pagamento confirmado`} />
@@ -186,7 +193,7 @@ export default async function Room({ params, searchParams }: { params: Promise<{
             <p className="text-xs text-muted">Cancelamento antes da entrega: reembolso total, sem comissão. Depois da entrega, os problemas seguem o centro de disputas.</p>
             {isParty && st === "negotiation" && !agreement.rejectedAt && !myAccepted && (
               <div className="flex flex-col gap-2 border-t border-line pt-3">
-                {role === "seller" && !seller?.contactPhone && <Alert kind="info">Para aceitar, indique primeiro no <Link href="/conta">seu perfil</Link> o número M-Pesa ou e-Mola onde quer receber.</Alert>}
+                {role === "seller" && !seller?.contactPhone && <Alert kind="info">Para aceitar, indique primeiro no <Link href="/perfil">seu perfil</Link> o número M-Pesa ou e-Mola onde quer receber.</Alert>}
                 <ActionForm action={respondAgreementAction} hidden={{ txId: tx.id, agreementId: agreement.id, decision: "aceitar" }} submit="ACEITAR ACORDO" pending="A aceitar…">
                   <label className="flex items-start gap-2 text-sm text-white">
                     <input type="checkbox" name="rules" className="mt-1 h-4 w-4 accent-[#C6283D]" />

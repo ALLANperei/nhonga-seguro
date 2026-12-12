@@ -7,9 +7,12 @@ type U = { label: string; sub: string; href: string; avatar?: string | null };
  * Escolher a outra parte, como no checkout do Swapd: caixa "Tu" + caixa "Outra parte".
  * Ao escrever uma letra aparece logo a lista de utilizadores (foto, @utilizador e nome).
  */
-export function CounterpartyPicker({ me, defaultValue, error }: { me: string; defaultValue?: string; error?: string }) {
-  const [sel, setSel] = useState<{ username: string; name: string; avatar?: string | null } | null>(
-    defaultValue ? { username: defaultValue.replace(/^@/, ""), name: "" } : null);
+export type Picked = { username: string; name: string; avatar?: string | null };
+export function CounterpartyPicker({ me, defaultValue, initial, error, onChange, locked }: {
+  me: string; defaultValue?: string; initial?: Picked | null; error?: string; onChange?: (p: Picked | null) => void; locked?: boolean;
+}) {
+  const [sel, setSelState] = useState<Picked | null>(initial ?? (defaultValue ? { username: defaultValue.replace(/^@/, ""), name: "" } : null));
+  const setSel = (p: Picked | null) => { setSelState(p); onChange?.(p); };
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [items, setItems] = useState<U[]>([]);
@@ -58,13 +61,13 @@ export function CounterpartyPicker({ me, defaultValue, error }: { me: string; de
       </div>
       <div ref={box} className="relative rounded-(--radius-card) border border-line bg-ink-900 p-4">
         <p className="mb-3 text-xs font-bold uppercase tracking-[0.14em] text-muted">Outra parte</p>
-        <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}
+        <button type="button" disabled={locked} onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}
           className={`flex min-h-14 w-full items-center gap-3 rounded-(--radius-control) border bg-ink-950 px-4 text-left text-lg ${open || error ? "border-brand-bright" : "border-line hover:border-line-strong"}`}>
           {sel ? (
             <>
               <Av src={sel.avatar} name={sel.name || sel.username} size={30} />
               <span className="min-w-0 flex-1 truncate font-semibold text-white">{sel.username}{sel.name && <span className="ml-2 text-sm font-normal text-muted">{sel.name}</span>}</span>
-              <span role="button" tabIndex={0} aria-label="Tirar a outra parte" onClick={(e) => { e.stopPropagation(); setSel(null); }} className="text-2xl leading-none text-muted hover:text-white">×</span>
+              {!locked && <span role="button" tabIndex={0} aria-label="Tirar a outra parte" onClick={(e) => { e.stopPropagation(); setSel(null); }} className="text-2xl leading-none text-muted hover:text-white">×</span>}
             </>
           ) : (
             <><span className="flex-1 text-snow">Selecionar…</span><span className="text-2xl leading-none text-snow">+</span></>
@@ -97,6 +100,7 @@ export function CounterpartyPicker({ me, defaultValue, error }: { me: string; de
         )}
         {error && <p className="mt-2 text-[13px] text-danger" role="alert">{error}</p>}
         {!sel && !error && <p className="mt-2 text-xs text-muted">Se deixar vazio, recebe um link de convite para enviar por WhatsApp.</p>}
+        {locked && <p className="mt-2 text-xs text-muted">Definida pelo anúncio ou pedido que escolheu.</p>}
       </div>
     </div>
   );

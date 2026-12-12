@@ -157,6 +157,10 @@ export const transactions = pgTable("transactions", {
   description: text("description").notNull(),
   status: txStatus("status").notNull().default("invitation_pending"),
   inviteTokenHash: char("invite_token_hash", { length: 64 }),
+  // Assistente "Iniciar Nhonga" (8 passos): o que se negoceia, respostas próprias desse tipo e método de pagamento combinado.
+  kind: varchar("kind", { length: 30 }),
+  details: jsonb("details"),
+  paymentMethod: varchar("payment_method", { length: 10 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [

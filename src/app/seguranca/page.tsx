@@ -6,9 +6,9 @@ import { supportEmail } from "@/lib/support";
 export const metadata = { title: "Regras de segurança", description: "Como comprar e vender no digital com segurança na Nhonga Seguro." };
 export const dynamic = "force-dynamic";
 
-function Rules({ title, items }: { title: string; items: { t: string; d: string }[] }) {
+function Rules({ title, items, id }: { title: string; items: { t: string; d: string }[]; id?: string }) {
   return (
-    <section className="flex flex-col gap-3">
+    <section id={id} className="flex scroll-mt-24 flex-col gap-3">
       <h2 className="text-xl font-extrabold">{title}</h2>
       <ol className="flex flex-col gap-2.5">
         {items.map((r, i) => (
@@ -43,8 +43,8 @@ export default function Seguranca() {
       </section>
 
       <Rules title="Para todos" items={RULES_ALL} />
-      <Rules title="Se vai comprar" items={RULES_BUYER} />
-      <Rules title="Se vai vender" items={RULES_SELLER} />
+      <Rules id="comprador" title="Se vai comprar" items={RULES_BUYER} />
+      <Rules id="vendedor" title="Se vai vender" items={RULES_SELLER} />
 
       <section className="flex flex-col gap-3 rounded-xl border border-danger/30 bg-danger/5 p-5">
         <h2 className="text-xl font-extrabold">Sinais de burla</h2>

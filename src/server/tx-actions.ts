@@ -1,6 +1,8 @@
 "use server";
 
 import { ADMIN_ONLY } from "@/lib/roles";
+import { kindById } from "@/lib/nhonga-kinds";
+import { rihaEnabled } from "@/lib/env";
 import { isAdminAccount } from "./avatar";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -43,12 +45,14 @@ const createSchema = z.object({
   specialTerms: z.string().trim().max(2000).default(""),
   counterpart: z.string().trim().toLowerCase().max(31).transform((s) => s.replace(/^@/, "")),
   listingId: z.string().uuid().optional().or(z.literal("")),
+  kind: z.string().refine((k) => !!kindById(k), "Escolha o que está a comprar ou vender."),
+  paymentMethod: z.enum(["mpesa", "emola", "mcash", "bim"], "Escolha o método de pagamento."),
 });
 
 export async function createTxAction(_: FormState, fd: FormData): Promise<FormState> {
   const user = await me();
   if (user.isAdmin) return { error: ADMIN_ONLY };
-  const values = Object.fromEntries(["role", "title", "description", "deliveryTerms", "deliveryDays", "specialTerms", "counterpart", "listingId", "amount"]
+  const values = Object.fromEntries(["role", "title", "description", "deliveryTerms", "deliveryDays", "specialTerms", "counterpart", "listingId", "amount", "kind", "paymentMethod", "details", "accept"]
     .map((k) => [k, str(fd, k, 3500)]));
   if (values.listingId) values.role = "buyer";
   const fieldErrors: Record<string, string> = {};
@@ -56,6 +60,22 @@ export async function createTxAction(_: FormState, fd: FormData): Promise<FormSt
   if (!parsed.success) for (const i of parsed.error.issues) fieldErrors[String(i.path[0])] ??= i.message;
   const amt = amountField(values.amount);
   if (amt.error) fieldErrors.amount = amt.error;
+  if (values.accept !== "on") fieldErrors.accept = "Tem de aceitar os termos para criar a Nhonga.";
+  if (values.paymentMethod === "bim" && !rihaEnabled()) fieldErrors.paymentMethod = "O BIM só está disponível com o pagamento automático.";
+  // Respostas próprias do tipo escolhido (passo 4).
+  const kind = kindById(values.kind);
+  const answers: Record<string, string> = {};
+  if (kind) {
+    let raw: Record<string, unknown> = {};
+    try { raw = JSON.parse(values.details || "{}"); } catch { raw = {}; }
+    for (const q of kind.questions) {
+      const v = typeof raw[q.key] === "string" ? (raw[q.key] as string).trim().slice(0, 300) : "";
+      if (q.required && !v) fieldErrors[`d_${q.key}`] = `Responda: ${q.label}`;
+      if (q.type === "percent" && v && !/^(100|[1-9]?\d)$/.test(v.replace("%", ""))) fieldErrors[`d_${q.key}`] = "Indique uma percentagem de 0 a 100.";
+      if (q.type === "yesno" && v && !["sim", "nao"].includes(v)) fieldErrors[`d_${q.key}`] = "Escolha Sim ou Não.";
+      if (v) answers[q.key] = q.type === "percent" ? v.replace("%", "") : v;
+    }
+  }
   if (Object.keys(fieldErrors).length || !parsed.success || !amt.cents) return { fieldErrors, values };
   const d = parsed.data;
 
@@ -86,6 +106,7 @@ export async function createTxAction(_: FormState, fd: FormData): Promise<FormSt
     ref, listingId, createdBy: user.id, title: d.title, description: d.description,
     buyerId: role === "buyer" ? user.id : counterpartId, sellerId: role === "seller" ? user.id : counterpartId,
     status: "invitation_pending", inviteTokenHash: token ? sha256(token) : null,
+    kind: d.kind, details: answers, paymentMethod: d.paymentMethod,
   }).returning({ id: schema.transactions.id });
   await db.insert(schema.agreements).values({
     txId: tx.id, version: 1, amountCents: amt.cents, commissionBps: s.commissionBps, commissionPayer: s.commissionPayer,

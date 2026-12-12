@@ -1,76 +1,56 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireUser } from "@/server/session";
-import { createTxAction } from "@/server/tx-actions";
 import { settings } from "@/server/tx";
-import { ActionForm, FieldError } from "@/components/ActionForm";
-import { Alert, Card, inputCls } from "@/components/ui";
-import { formatMzn } from "@/lib/money";
+import { isAdminAccount } from "@/server/avatar";
+import { rihaEnabled } from "@/lib/env";
+import { kindFromCategory } from "@/lib/nhonga-kinds";
 import { AdminOnly } from "@/components/AdminOnly";
-import { CounterpartyPicker } from "@/components/CounterpartyPicker";
+import { NhongaWizard, type WizardPrefill } from "@/components/NhongaWizard";
 
 export const metadata = { title: "Iniciar Nhonga" };
-const ta = `${inputCls} h-auto py-3 leading-relaxed`;
+
+const userCard = (u: { username: string | null; displayName: string; id: string; avatarVersion: number }) =>
+  u.username ? { username: u.username, name: u.displayName, avatar: u.avatarVersion > 0 ? `/api/avatar/${u.id}?v=${u.avatarVersion}` : null } : null;
+const pickUser = { id: schema.users.id, username: schema.users.username, displayName: schema.users.displayName, avatarVersion: schema.users.avatarVersion, email: schema.users.email, googleSub: schema.users.googleSub, status: schema.users.status };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ anuncio?: string; pedido?: string; para?: string }> }) {
   const sp = await searchParams;
-  const me = await requireUser(`/iniciar${sp.anuncio ? `?anuncio=${encodeURIComponent(sp.anuncio)}` : ""}`);
+  const qs = new URLSearchParams(Object.entries(sp).filter(([, v]) => typeof v === "string") as [string, string][]).toString();
+  const me = await requireUser(`/iniciar${qs ? `?${qs}` : ""}`);
   if (me.isAdmin) return <AdminOnly />;
-  const listing = sp.anuncio && /^[0-9a-f-]{36}$/i.test(sp.anuncio)
-    ? (await db.select().from(schema.listings).where(eq(schema.listings.id, sp.anuncio)).limit(1))[0] : undefined;
-  const usable = listing && listing.status === "published" && listing.sellerId !== me.id ? listing : undefined;
-  // Vindo de um pedido de compra: eu sou o vendedor e o comprador é quem publicou o pedido.
-  const pedido = !usable && sp.pedido && /^[0-9a-f-]{36}$/i.test(sp.pedido)
-    ? (await db.select({ id: schema.purchaseRequests.id, title: schema.purchaseRequests.title, description: schema.purchaseRequests.description, max: schema.purchaseRequests.budgetMaxCents, status: schema.purchaseRequests.status, buyerId: schema.purchaseRequests.buyerId, username: schema.users.username })
-        .from(schema.purchaseRequests).innerJoin(schema.users, eq(schema.users.id, schema.purchaseRequests.buyerId)).where(eq(schema.purchaseRequests.id, sp.pedido)).limit(1))[0] : undefined;
-  const fromReq = pedido && pedido.status === "open" && pedido.buyerId !== me.id && pedido.username ? pedido : undefined;
-  // Vindo de um perfil (/u/nome): convidar essa pessoa.
-  const para = !usable && !fromReq && sp.para && /^[a-z0-9_]{3,30}$/.test(sp.para) ? sp.para : undefined;
+  const prefill: WizardPrefill = {};
+
+  // A partir de um anúncio: eu sou o comprador e o vendedor é o dono do anúncio.
+  if (sp.anuncio && /^[0-9a-f-]{36}$/i.test(sp.anuncio)) {
+    const [l] = await db.select({ id: schema.listings.id, title: schema.listings.title, description: schema.listings.description, price: schema.listings.priceCents,
+      status: schema.listings.status, sellerId: schema.listings.sellerId, delivery: schema.listings.deliveryConditions, cat: schema.categories.slug })
+      .from(schema.listings).innerJoin(schema.categories, eq(schema.categories.id, schema.listings.categoryId)).where(eq(schema.listings.id, sp.anuncio)).limit(1);
+    if (l && l.status === "published" && l.sellerId !== me.id) {
+      const [s] = await db.select(pickUser).from(schema.users).where(eq(schema.users.id, l.sellerId)).limit(1);
+      Object.assign(prefill, { listingId: l.id, listingTitle: l.title, role: "buyer", roleLocked: true, counterpart: s ? userCard(s) : null, counterpartLocked: true,
+        title: l.title, description: l.description, amount: String(l.price / 100), kind: kindFromCategory(l.cat), deliveryTerms: l.delivery });
+    }
+  } else if (sp.pedido && /^[0-9a-f-]{36}$/i.test(sp.pedido)) {
+    // A partir de um pedido de compra: eu sou o vendedor e o comprador é quem publicou o pedido.
+    const [r] = await db.select({ title: schema.purchaseRequests.title, description: schema.purchaseRequests.description, max: schema.purchaseRequests.budgetMaxCents,
+      status: schema.purchaseRequests.status, buyerId: schema.purchaseRequests.buyerId, cat: schema.categories.slug })
+      .from(schema.purchaseRequests).innerJoin(schema.categories, eq(schema.categories.id, schema.purchaseRequests.categoryId)).where(eq(schema.purchaseRequests.id, sp.pedido)).limit(1);
+    if (r && r.status === "open" && r.buyerId !== me.id) {
+      const [b] = await db.select(pickUser).from(schema.users).where(eq(schema.users.id, r.buyerId)).limit(1);
+      if (b?.username) Object.assign(prefill, { role: "seller", roleLocked: true, counterpart: userCard(b), counterpartLocked: true,
+        title: r.title, description: `Em resposta ao seu pedido: ${r.description}`, amount: r.max ? String(r.max / 100) : "", kind: kindFromCategory(r.cat) });
+    }
+  } else if (sp.para && /^[a-z0-9_]{3,30}$/.test(sp.para)) {
+    // A partir de um perfil (/u/nome).
+    const [u] = await db.select(pickUser).from(schema.users).where(sql`lower(${schema.users.username}) = ${sp.para}`).limit(1);
+    if (u && u.id !== me.id && u.status === "active" && !isAdminAccount(u)) prefill.counterpart = userCard(u);
+  }
+
   const s = await settings();
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-6 px-5 py-10">
-      <div>
-        <h1 className="text-3xl font-extrabold tracking-tight">INICIAR NHONGA</h1>
-        <p className="mt-2 text-muted">Crie a sala privada e a primeira proposta de acordo. A outra parte tem de aceitar antes de qualquer pagamento.</p>
-      </div>
-      {usable && <Card className="p-4 text-sm">Anúncio: <b>{usable.title}</b> · {formatMzn(usable.priceCents)}</Card>}
-      {fromReq && <Card className="p-4 text-sm">Resposta ao pedido de compra: <b>{fromReq.title}</b> de <b>@{fromReq.username}</b>. Vai como <b>vendedor</b>.</Card>}
-      <ActionForm action={createTxAction} hidden={{ listingId: usable?.id ?? "" }} submit="Criar sala e enviar convite" pending="A criar…">
-        <>
-          {!usable && (<>
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 text-[13px] font-semibold">Neste negócio, eu sou</legend>
-              <div className="grid grid-cols-2 gap-3">
-                {[["buyer", "Comprador"], ["seller", "Vendedor"]].map(([v, l]) => (
-                  <label key={v} className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-(--radius-control) border border-line bg-ink-900 font-bold has-checked:border-brand-bright has-checked:bg-burgundy">
-                    <input type="radio" name="role" value={v} defaultChecked={(fromReq ? "seller" : "buyer") === v} className="sr-only" />{l}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <CounterpartyPicker me={me.username ?? me.displayName} defaultValue={fromReq ? fromReq.username ?? undefined : para} />
-            <FieldError name="counterpart" />
-          </>)}
-          <label htmlFor="title" className="text-[13px] font-semibold">Produto ou serviço</label>
-          <input id="title" name="title" maxLength={120} defaultValue={usable?.title ?? fromReq?.title} className={inputCls} />
-          <FieldError name="title" />
-          <label htmlFor="description" className="text-[13px] font-semibold">Descrição</label>
-          <textarea id="description" name="description" rows={4} defaultValue={usable?.description ?? (fromReq ? `Em resposta ao seu pedido: ${fromReq.description}` : undefined)} className={ta} />
-          <FieldError name="description" />
-          <label htmlFor="amount" className="text-[13px] font-semibold">Preço proposto (MT)</label>
-          <input id="amount" name="amount" inputMode="decimal" defaultValue={usable ? String(usable.priceCents / 100) : fromReq?.max ? String(fromReq.max / 100) : ""} className={inputCls} />
-          <FieldError name="amount" />
-          <label htmlFor="deliveryDays" className="text-[13px] font-semibold">Prazo de entrega (dias depois do pagamento confirmado)</label>
-          <input id="deliveryDays" name="deliveryDays" type="number" min={1} max={90} defaultValue={"3"} className={inputCls} />
-          <FieldError name="deliveryDays" />
-          <label htmlFor="deliveryTerms" className="text-[13px] font-semibold">Condições de entrega</label>
-          <textarea id="deliveryTerms" name="deliveryTerms" rows={3} defaultValue={usable?.deliveryConditions} className={ta} />
-          <FieldError name="deliveryTerms" />
-          <label htmlFor="specialTerms" className="text-[13px] font-semibold">Condições especiais (opcional)</label>
-          <textarea id="specialTerms" name="specialTerms" rows={2}  className={ta} />
-          <Alert kind="info">Comissão Nhonga: {s.commissionBps / 100}% ({s.commissionPayer === "seller" ? "paga pelo vendedor" : s.commissionPayer === "buyer" ? "paga pelo comprador" : "dividida"}), cobrada só em transações concluídas. Cancelamentos antes da entrega não pagam comissão.</Alert>
-        </>
-      </ActionForm>
+    <main className="px-4 py-8 sm:py-12">
+      <NhongaWizard me={me.username ?? me.displayName} prefill={prefill} commissionBps={s.commissionBps} payer={s.commissionPayer} riha={rihaEnabled()} />
     </main>
   );
 }

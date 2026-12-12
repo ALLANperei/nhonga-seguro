@@ -1,4 +1,5 @@
 import re, subprocess, sys, time
+from wizard_helper import wizard
 from playwright.sync_api import sync_playwright
 B = "http://localhost:3100"
 R = []
@@ -44,7 +45,8 @@ with sync_playwright() as pw:
 
     # comprador inicia a partir do anúncio
     buy.goto(f"{B}/anuncios/{lid}"); buy.get_by_role("link", name="INICIAR NHONGA").click(); buy.wait_for_url("**/iniciar?anuncio=*")
-    buy.get_by_role("button", name="Criar sala e enviar convite").click(); buy.wait_for_url(re.compile(r".*/t/NHONGA-\d{4}-\d{6}$"))
+    wizard(buy, B, counterpart=None, role=None, kind=None, title=None, desc=None, answers=["instagram.com/culinaria", "Sim", ""], method="M-Pesa", amount="30 000", go=False)
+    buy.wait_for_url(re.compile(r".*/t/NHONGA-\d{4}-\d{6}$"))
     ref = buy.url.rsplit("/", 1)[1]; check(f"sala criada {ref}", status(ref) == "invitation_pending")
     check("referência no formato NHONGA-AAAA-000001", re.fullmatch(r"NHONGA-2026-000001", ref) is not None)
 
@@ -104,10 +106,8 @@ with sync_playwright() as pw:
     except Exception: pass
 
     # ---- Transação 2: convite por link + cancelamento
-    sel.goto(B + "/iniciar"); sel.locator("label:has-text('Vendedor')").click()
-    sel.fill("#title", "Logotipo profissional"); sel.fill("#description", "Criação de logotipo com 3 propostas.")
-    sel.fill("#amount", "5 000"); sel.fill("#deliveryTerms", "Entrega dos ficheiros PNG e SVG por anexo.")
-    act(sel, "Criar sala e enviar convite"); sel.wait_for_url(re.compile(r".*/t/NHONGA-.*\?convite=.*"))
+    wizard(sel, B, counterpart=None, role="seller", kind="servico", title="Logotipo profissional", desc="Criação de logotipo com 3 propostas.", amount="5 000", terms="Entrega dos ficheiros PNG e SVG por anexo.")
+    sel.wait_for_url(re.compile(r".*/t/NHONGA-.*\?convite=.*"))
     link = sel.locator("code").inner_text(); ref2 = re.search(r"/t/(NHONGA-[\d-]+)", sel.url).group(1)
     check("link de convite mostrado", "/convite/" in link)
     buy.goto(link); act(buy, "Aceitar convite"); buy.wait_for_url(f"**/t/{ref2}")
@@ -117,9 +117,8 @@ with sync_playwright() as pw:
     check("cancelada antes do pagamento", status(ref2) == "cancelled")
 
     # ---- Transação 3: convite por nome, referência repetida, disputa e reembolso
-    buy.goto(B + "/iniciar"); pick_user(buy, "@vendedora"); buy.fill("#title", "Website WordPress")
-    buy.fill("#description", "Website de 5 páginas para restaurante."); buy.fill("#amount", "10 000"); buy.fill("#deliveryTerms", "Website publicado e acessos entregues.")
-    act(buy, "Criar sala e enviar convite"); buy.wait_for_url(re.compile(r".*/t/NHONGA-[\d-]+$")); ref3 = buy.url.rsplit("/", 1)[1]
+    wizard(buy, B, counterpart="vendedora", role="buyer", kind="servico", title="Website WordPress", desc="Website de 5 páginas para restaurante.", amount="10 000", terms="Website publicado e acessos entregues.")
+    buy.wait_for_url(re.compile(r".*/t/NHONGA-[\d-]+$")); ref3 = buy.url.rsplit("/", 1)[1]
     sel.goto(f"{B}/t/{ref3}"); act(sel, "Aceitar convite"); sel.wait_for_url(f"**/t/{ref3}"); sel.check("input[name=rules]"); act(sel, "ACEITAR ACORDO"); time.sleep(1.5)
     check("tx3 aguarda pagamento", status(ref3) == "awaiting_payment")
     buy.goto(f"{B}/t/{ref3}/pagar"); buy.select_option("#provider", "mpesa"); buy.fill("#providerRef", "8kj2abc123"); buy.fill("#amount", "10 000"); buy.fill("#paidAt", "ontem"); buy.set_input_files("#receipt", PNG)

@@ -43,6 +43,13 @@
       "when": 1797101742585,
       "tag": "0005_melhorias_swapd",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797106672548,
+      "tag": "0006_assistente",
+      "breakpoints": true
     }
   ]
 }
