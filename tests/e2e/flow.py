@@ -19,6 +19,11 @@ def act(p, name, wait_text=None):
     if wait_text: p.wait_for_selector(f"text={wait_text}", timeout=15000)
 def status(ref): return psql(f"select status from transactions where ref='{ref}'")
 
+def pick_user(p, username):
+    p.get_by_role("button", name="Selecionar…").click()
+    p.get_by_label("Procurar utilizador").fill(username.lstrip("@"))
+    p.locator("[role=option]", has_text=username.lstrip("@")).first.click()
+
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     sel = login(b, "vend@teste.com"); profile(sel, "vendedora", "84 123 4567")
@@ -112,7 +117,7 @@ with sync_playwright() as pw:
     check("cancelada antes do pagamento", status(ref2) == "cancelled")
 
     # ---- Transação 3: convite por nome, referência repetida, disputa e reembolso
-    buy.goto(B + "/iniciar"); buy.fill("#counterpart", "@vendedora"); buy.fill("#title", "Website WordPress")
+    buy.goto(B + "/iniciar"); pick_user(buy, "@vendedora"); buy.fill("#title", "Website WordPress")
     buy.fill("#description", "Website de 5 páginas para restaurante."); buy.fill("#amount", "10 000"); buy.fill("#deliveryTerms", "Website publicado e acessos entregues.")
     act(buy, "Criar sala e enviar convite"); buy.wait_for_url(re.compile(r".*/t/NHONGA-[\d-]+$")); ref3 = buy.url.rsplit("/", 1)[1]
     sel.goto(f"{B}/t/{ref3}"); act(sel, "Aceitar convite"); sel.wait_for_url(f"**/t/{ref3}"); sel.check("input[name=rules]"); act(sel, "ACEITAR ACORDO"); time.sleep(1.5)

@@ -23,7 +23,7 @@ export async function suggest(qRaw: string, scope: Scope, limit = 8): Promise<Su
     const users = await db.select({ id: schema.users.id, name: schema.users.displayName, username: schema.users.username, av: schema.users.avatarVersion, email: schema.users.email, sub: schema.users.googleSub, verified: schema.users.verified })
       .from(schema.users)
       .where(and(eq(schema.users.status, "active"), isNotNull(schema.users.username), or(ilike(schema.users.username, any), ilike(schema.users.displayName, any))))
-      .orderBy(rank(schema.users.username), rank(schema.users.displayName), asc(schema.users.displayName)).limit(per + 2);
+      .orderBy(rank(schema.users.username), rank(schema.users.displayName), asc(sql`lower(${schema.users.username})`)).limit(per + 2);
     for (const u of users) {
       if (u.sub && u.email && admins.includes(u.email.toLowerCase())) continue; // a administração não aparece nas pesquisas
       out.push({ type: "utilizador", label: u.name, sub: `@${u.username}${u.verified ? " · verificado" : ""}`, href: `/u/${u.username}`, avatar: u.av > 0 ? `/api/avatar/${u.id}?v=${u.av}` : null });

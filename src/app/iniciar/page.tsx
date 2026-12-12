@@ -7,6 +7,7 @@ import { ActionForm, FieldError } from "@/components/ActionForm";
 import { Alert, Card, inputCls } from "@/components/ui";
 import { formatMzn } from "@/lib/money";
 import { AdminOnly } from "@/components/AdminOnly";
+import { CounterpartyPicker } from "@/components/CounterpartyPicker";
 
 export const metadata = { title: "Iniciar Nhonga" };
 const ta = `${inputCls} h-auto py-3 leading-relaxed`;
@@ -47,9 +48,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
                 ))}
               </div>
             </fieldset>
-            <label htmlFor="counterpart" className="text-[13px] font-semibold">Nome de utilizador da outra parte (opcional)</label>
-            <input id="counterpart" name="counterpart" placeholder="@utilizador" defaultValue={fromReq ? `@${fromReq.username}` : para ? `@${para}` : undefined} className={inputCls} />
-            <p className="-mt-2 text-xs text-muted">Se deixar vazio, recebe um link de convite para enviar por WhatsApp.</p>
+            <CounterpartyPicker me={me.username ?? me.displayName} defaultValue={fromReq ? fromReq.username ?? undefined : para} />
             <FieldError name="counterpart" />
           </>)}
           <label htmlFor="title" className="text-[13px] font-semibold">Produto ou serviço</label>

@@ -20,7 +20,7 @@ def act(p, name, wait_text=None):
 status = lambda ref: psql(f"select status from transactions where ref='{ref}'")
 
 def new_tx(buy, sel, title, amount, check_rules=True):
-    buy.goto(B + "/iniciar"); buy.fill("#counterpart", f"@vend{U}"); buy.fill("#title", title)
+    buy.goto(B + "/iniciar"); pick_user(buy, f"@vend{U}"); buy.fill("#title", title)
     buy.fill("#description", "Descrição do serviço digital combinado entre as partes."); buy.fill("#amount", amount); buy.fill("#deliveryTerms", "Entrega de todos os acessos pela sala.")
     act(buy, "Criar sala e enviar convite"); buy.wait_for_url(re.compile(r".*/t/NHONGA-[\d-]+$")); ref = buy.url.rsplit("/", 1)[1]
     sel.goto(f"{B}/t/{ref}"); act(sel, "Aceitar convite"); sel.wait_for_url(f"**/t/{ref}")
@@ -33,6 +33,11 @@ def pay_on_mock(p, phone=None, method="mpesa"):
     p.select_option("select[name=method]", method)
     if phone: p.fill("input[name=phone]", phone)
     p.get_by_role("button", name="Confirmar e pagar").click()
+
+def pick_user(p, username):
+    p.get_by_role("button", name="Selecionar…").click()
+    p.get_by_label("Procurar utilizador").fill(username.lstrip("@"))
+    p.locator("[role=option]", has_text=username.lstrip("@")).first.click()
 
 with sync_playwright() as pw:
     b = pw.chromium.launch()
@@ -48,7 +53,7 @@ with sync_playwright() as pw:
     sel.goto(B + "/anuncios/novo"); check("regras para vendedor ao criar anúncio", sel.get_by_text("Regras de segurança para quem vende").count() == 1)
 
     # aceitar acordo sem marcar as regras é recusado
-    buy.goto(B + "/iniciar"); buy.fill("#counterpart", f"@vend{U}"); buy.fill("#title", "Gestão de página Facebook")
+    buy.goto(B + "/iniciar"); pick_user(buy, f"@vend{U}"); buy.fill("#title", "Gestão de página Facebook")
     buy.fill("#description", "Descrição do serviço digital combinado entre as partes."); buy.fill("#amount", "3 000"); buy.fill("#deliveryTerms", "Entrega de todos os acessos pela sala.")
     act(buy, "Criar sala e enviar convite"); buy.wait_for_url(re.compile(r".*/t/NHONGA-[\d-]+$")); ref = buy.url.rsplit("/", 1)[1]
     sel.goto(f"{B}/t/{ref}"); act(sel, "Aceitar convite"); sel.wait_for_url(f"**/t/{ref}")

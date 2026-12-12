@@ -21,6 +21,11 @@ def get(path, headers=None):
         with urllib.request.urlopen(req) as r: return r.status, r.read().decode()
     except urllib.error.HTTPError as e: return e.code, e.read().decode()
 
+def pick_user(p, username):
+    p.get_by_role("button", name="Selecionar…").click()
+    p.get_by_label("Procurar utilizador").fill(username.lstrip("@"))
+    p.locator("[role=option]", has_text=username.lstrip("@")).first.click()
+
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     # ---------- tema
@@ -62,7 +67,7 @@ with sync_playwright() as pw:
     adm.goto(B + "/iniciar"); check("admin não inicia Nhongas", adm.get_by_role("heading", name="Só para administrar").count() == 1)
     adm.goto(B + "/pedidos/novo"); check("admin não publica pedidos", adm.get_by_role("heading", name="Só para administrar").count() == 1)
     psql("update users set username='equipa_nhonga' where email='admin@teste.com'")
-    buy.goto(B + "/iniciar"); buy.fill("#counterpart", "@equipa_nhonga"); buy.fill("#title", "Teste admin"); buy.fill("#description", "Descrição qualquer para teste."); buy.fill("#amount", "1 000"); buy.fill("#deliveryTerms", "Entrega pela sala.")
+    buy.goto(B + "/iniciar"); buy.evaluate("document.querySelector('input[name=counterpart]').value='@equipa_nhonga'"); buy.fill("#title", "Teste admin"); buy.fill("#description", "Descrição qualquer para teste."); buy.fill("#amount", "1 000"); buy.fill("#deliveryTerms", "Entrega pela sala.")
     act(buy, "Criar sala e enviar convite", "Não é possível negociar com a conta da administração"); check("ninguém negocia com a administração", True)
     check("admin não aparece na pesquisa de utilizadores", "equipa_nhonga" not in get("/api/sugestoes?tipo=utilizadores&q=equipa")[1])
 
@@ -104,7 +109,7 @@ with sync_playwright() as pw:
     sel.goto(B + "/pedidos?orcamento=4000"); check("vendedor encontra pelo preço", sel.get_by_text(f"Procuro logotipo para restaurante {U}").count() == 1)
     sel.goto(B + "/pedidos?orcamento=9000"); check("preço fora do orçamento não aparece", sel.get_by_text(f"Procuro logotipo para restaurante {U}").count() == 0)
     sel.goto(f"{B}/pedidos/{rid}"); sel.get_by_role("link", name="TENHO ISTO: PROPOR NHONGA").click(); sel.wait_for_url("**/iniciar?pedido=*")
-    check("formulário preenchido a partir do pedido", sel.input_value("#counterpart") == f"@c{U}" and sel.input_value("#amount") == "5000")
+    check("formulário preenchido a partir do pedido", sel.locator("input[name=counterpart]").input_value() == f"@c{U}" and sel.input_value("#amount") == "5000")
     sel.fill("#deliveryTerms", "Envio dos ficheiros PNG e SVG pela sala."); act(sel, "Criar sala e enviar convite"); sel.wait_for_url(re.compile(r".*/t/NHONGA-[\d-]+$")); ref = sel.url.rsplit("/", 1)[1]
     check("Nhonga criada com o vendedor e o comprador do pedido", psql(f"select (s.username='v{U}' and c.username='c{U}')::text from transactions t join users s on s.id=t.seller_id join users c on c.id=t.buyer_id where t.ref='{ref}'") == "true")
 
