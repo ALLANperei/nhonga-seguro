@@ -148,8 +148,19 @@ export async function settleSession(sessionId: string, source: "webhook" | "reto
     reviewedAt: new Date(), reviewNote: `Confirmado automaticamente pelo RIHA (${p.payment_method?.type ?? "carteira"}).`,
     gatewayPaymentId: p.id, gatewayFeeCents: p.fee ?? Math.round(p.amount * 0.06),
   }).onConflictDoNothing().returning({ id: schema.payments.id });
+  if (inserted.length === 0) {
+    // Já registado por outro pedido (webhook + regresso ao mesmo tempo)? Só se for exatamente o mesmo pagamento.
+    const [same] = await db.select({ id: schema.payments.id }).from(schema.payments)
+      .where(and(eq(schema.payments.provider, "riha"), eq(schema.payments.gatewayPaymentId, p.id))).limit(1);
+    if (!same) {
+      await audit({ actorUserId: null, action: "riha.duplicate_reference", entityType: "transaction", entityId: tx.id, metadata: { sessionId, payId: p.id, ref } });
+      await notify(await adminUserIds(), tx.id, `RIHA: a referência ${ref} já existe noutro pagamento (${tx.ref}). Verifique no painel do RIHA.`);
+      return "mismatch";
+    }
+    await db.update(schema.gatewayCheckouts).set({ status: "completed", failureCode: null, updatedAt: new Date() }).where(eq(schema.gatewayCheckouts.id, co.id));
+    return "already";
+  }
   await db.update(schema.gatewayCheckouts).set({ status: "completed", failureCode: null, updatedAt: new Date() }).where(eq(schema.gatewayCheckouts.id, co.id));
-  if (inserted.length === 0) return "already";
 
   // Fechar outras sessões abertas da mesma fatura (o comprador pode ter aberto duas).
   await db.update(schema.gatewayCheckouts).set({ status: "expired", updatedAt: new Date() })

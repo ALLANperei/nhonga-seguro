@@ -12,7 +12,7 @@ def login(b, email, w=390):
     p = b.new_context(viewport={"width": w, "height": 900}).new_page()
     p.goto(B + "/entrar"); p.fill("input[name=email]", email); p.get_by_role("button", name="Entrar como teste").click(); p.wait_for_url("**/conta**"); return p
 def profile(p, username, phone):
-    p.goto(B + "/conta"); p.fill("#username", username); p.fill("#contactPhone", phone)
+    p.goto(B + "/perfil"); p.fill("#username", username); p.fill("#contactPhone", phone)
     p.get_by_role("button", name="Guardar perfil").click(); p.wait_for_selector("text=Perfil guardado")
 def act(p, name, wait_text=None):
     p.get_by_role("button", name=name, exact=True).first.click()
@@ -60,7 +60,8 @@ with sync_playwright() as pw:
 
     # ---- página de pagamento
     buy.goto(f"{B}/t/{ref}"); buy.get_by_role("link", name="PAGAR AGORA").click(); buy.wait_for_url(f"**/t/{ref}/pagar")
-    check("cartão RIHA em modo de teste", buy.get_by_text("Pagamento automático protegido · modo de teste").count() == 1)
+    check("cartão RIHA em modo de teste", buy.get_by_text("Pagar com M-Pesa, e-Mola ou BIM").count() == 1 and buy.get_by_text("Teste", exact=True).count() == 1)
+    check("sem caixa de regras longa no pagamento", buy.get_by_text("Regras de segurança para quem compra").count() == 0)
     check("transferência manual escondida numa alternativa", buy.locator("details:not([open]) summary", has_text="Prefere transferir").count() == 1)
     buy.screenshot(path="/home/claude/e2e/pagar-riha.png", full_page=True)
     buy.get_by_role("button", name=re.compile("PAGAR AGORA")).click(); buy.wait_for_selector("text=Confirme que leu as regras", timeout=10000)

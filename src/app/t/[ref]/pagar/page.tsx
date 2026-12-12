@@ -14,7 +14,6 @@ import { rihaEnabled, rihaLive } from "@/lib/env";
 import { settings } from "@/server/tx";
 import { settleSession } from "@/server/riha";
 import { startRihaCheckoutAction } from "@/server/riha-actions";
-import { SafetyBox } from "@/components/SafetyBox";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { desc } from "drizzle-orm";
 
@@ -69,33 +68,27 @@ export default async function Pay({ params, searchParams }: { params: Promise<{ 
 
       {auto && (
         <Card className="flex flex-col gap-4 border-brand/40 p-5">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-brand-bright">Pagamento automático protegido{!rihaLive() && " · modo de teste"}</p>
-            <h2 className="mt-1 text-xl font-extrabold">Pague com M-Pesa, e-Mola ou BIM</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-extrabold">Pagar com M-Pesa, e-Mola ou BIM</h2>
+            {!rihaLive() && <span className="rounded-full bg-pending/15 px-2.5 py-0.5 text-xs font-bold text-pending">Teste</span>}
           </div>
-          <ol className="flex flex-col gap-2 text-sm text-snow">
-            <li><b className="text-white">1.</b> Carregue em <b>Pagar agora</b>. Abre a página segura do RIHA (<b>pay.riha.co.mz</b>).</li>
-            <li><b className="text-white">2.</b> Escolha a carteira e confirme com o PIN <b>no seu telemóvel</b>.</li>
-            <li><b className="text-white">3.</b> A Nhonga confirma sozinha e avisa o vendedor. Não precisa de enviar comprovativo.</li>
-          </ol>
-          <div className="flex flex-wrap gap-2" aria-label="Métodos aceites">
-            {["M-Pesa", "e-Mola", "BIM"].map((m) => <span key={m} className="rounded-full border border-line bg-ink-800 px-3 py-1 text-xs font-bold text-white">{m}</span>)}
-          </div>
-          <ActionForm action={startRihaCheckoutAction} hidden={{ txId: l.tx.id }} submit={`PAGAR AGORA ${total}`} pending="A abrir o pagamento seguro…">
-            <label className="flex items-start gap-2 text-sm text-white">
-              <input type="checkbox" name="rules" className="mt-1 h-4 w-4 accent-[#C6283D]" />
-              <span>Li as <a href="/seguranca" className="font-bold text-brand-bright underline">regras de segurança</a> e sei que o dinheiro só é libertado ao vendedor quando eu confirmar a entrega.</span>
+          <ActionForm action={startRihaCheckoutAction} hidden={{ txId: l.tx.id }} submit={`PAGAR AGORA ${total}`} pending="A abrir…">
+            <label className="flex items-start gap-2 text-sm text-snow">
+              <input type="checkbox" name="rules" className="mt-0.5 h-4 w-4 accent-[#C6283D]" />
+              <span>Aceito as <a href="/seguranca" className="font-bold text-brand-bright underline">regras de segurança</a></span>
             </label>
             <FieldError name="rules" />
           </ActionForm>
-          <p className="text-xs text-muted">Pagamentos processados pelo RIHA (riha.co.mz). A Nhonga não vê nem guarda o seu PIN.</p>
+          <p className="flex items-center gap-1.5 text-xs text-muted">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /></svg>
+            Confirma com o PIN no seu telemóvel. O dinheiro fica protegido até confirmar a entrega.
+          </p>
         </Card>
       )}
-      <SafetyBox who="buyer" pick={[1, 2, 3]} />
 
       {showManual && (
       <details open={!auto} className="flex flex-col gap-6">
-      {auto && <summary className="cursor-pointer text-sm font-bold text-muted">Prefere transferir e enviar o comprovativo? (confirmação manual, mais lenta)</summary>}
+      {auto && <summary className="cursor-pointer text-sm font-bold text-muted">Prefere transferir e enviar o comprovativo?</summary>}
       <div className="mt-4 flex flex-col gap-6">
       <section className="flex flex-col gap-3">
         <h2 className="font-bold">1. Transfira para um destes números</h2>

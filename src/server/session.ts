@@ -27,6 +27,7 @@ export async function createSession(userId: string) {
 export type CurrentUser = {
   sessionId: string; id: string; phone: string | null; displayName: string; email: string | null;
   username: string | null; contactPhone: string | null; googleSub: string | null; avatarVersion: number;
+  bio: string | null; verified: boolean;
   status: "pending_verification" | "active" | "suspended"; createdAt: Date; isAdmin: boolean;
 };
 
@@ -39,7 +40,7 @@ export const currentUser = cache(async (): Promise<CurrentUser | null> => {
     id: schema.users.id, phone: schema.users.phone, displayName: schema.users.displayName,
     username: schema.users.username, status: schema.users.status, createdAt: schema.users.createdAt,
     email: schema.users.email, contactPhone: schema.users.contactPhone, googleSub: schema.users.googleSub,
-    avatarVersion: schema.users.avatarVersion,
+    avatarVersion: schema.users.avatarVersion, bio: schema.users.bio, verified: schema.users.verified,
   }).from(schema.sessions).innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
     .where(and(eq(schema.sessions.tokenHash, sha256(token)), isNull(schema.sessions.revokedAt), gt(schema.sessions.expiresAt, new Date())))
     .limit(1);

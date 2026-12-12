@@ -99,7 +99,7 @@ export async function verifyRegisterAction(_: FormState, fd: FormData): Promise<
   await audit({ actorUserId: user.id, action: "user.registered", entityType: "user", entityId: user.id, ip: await clientIp() });
   (await cookies()).delete(PENDING);
   await createSession(user.id);
-  redirect("/conta?bemvindo=1");
+  redirect("/perfil?bemvindo=1");
 }
 
 export async function resendRegisterOtpAction(): Promise<FormState> {
@@ -155,6 +155,16 @@ export async function loginAction(_: FormState, fd: FormData): Promise<FormState
 export async function logoutAction() {
   await destroyCurrentSession();
   redirect("/");
+}
+
+/** Termina a sessão em TODOS os dispositivos, incluindo este — sai logo a seguir ao clique. */
+export async function logoutAllAction() {
+  const me = await currentUser();
+  if (!me) redirect("/entrar");
+  await revokeAllSessions(me.id);
+  await destroyCurrentSession();
+  await audit({ actorUserId: me.id, action: "sessions.revoked_all", entityType: "user", entityId: me.id, ip: await clientIp() });
+  redirect("/entrar?terminada=1");
 }
 
 export async function logoutOthersAction(): Promise<FormState> {
@@ -215,12 +225,13 @@ export async function recoverResetAction(_: FormState, fd: FormData): Promise<Fo
 const profileSchema = z.object({
   displayName: z.string().trim().min(2, "Escreva o seu nome.").max(80),
   username: z.string().trim().toLowerCase().regex(/^[a-z0-9_]{3,30}$/, "3 a 30 letras minúsculas, números ou _."),
+  bio: z.string().trim().max(300, "No máximo 300 caracteres."),
 });
 
 export async function updateProfileAction(_: FormState, fd: FormData): Promise<FormState> {
   const me = await currentUser();
   if (!me) redirect("/entrar");
-  const values = { displayName: str(fd, "displayName", 100), username: str(fd, "username", 40), contactPhone: str(fd, "contactPhone", 30) };
+  const values = { displayName: str(fd, "displayName", 100), username: str(fd, "username", 40), contactPhone: str(fd, "contactPhone", 30), bio: str(fd, "bio", 400) };
   const fieldErrors: Record<string, string> = {};
   const parsed = profileSchema.safeParse(values);
   if (!parsed.success) for (const i of parsed.error.issues) fieldErrors[String(i.path[0])] ??= i.message;
@@ -233,7 +244,7 @@ export async function updateProfileAction(_: FormState, fd: FormData): Promise<F
   const taken = await db.select({ id: schema.users.id }).from(schema.users)
     .where(sql`lower(${schema.users.username}) = ${parsed.data.username} and ${schema.users.id} <> ${me.id}`).limit(1);
   if (taken.length) return { fieldErrors: { username: "Este nome de utilizador já existe." }, values };
-  await db.update(schema.users).set({ displayName: parsed.data.displayName, username: parsed.data.username, contactPhone, updatedAt: new Date() })
+  await db.update(schema.users).set({ displayName: parsed.data.displayName, username: parsed.data.username, contactPhone, bio: parsed.data.bio || null, updatedAt: new Date() })
     .where(eq(schema.users.id, me.id));
   await audit({ actorUserId: me.id, action: "user.profile_updated", entityType: "user", entityId: me.id, ip: await clientIp() });
   return { notice: "Perfil guardado.", values: { ...values, username: parsed.data.username } };

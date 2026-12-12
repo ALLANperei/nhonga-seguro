@@ -3,11 +3,14 @@ import { currentUser } from "@/server/session";
 import { leafCategories } from "@/server/listings";
 import { ListingForm } from "@/components/forms/ListingForm";
 import { SafetyBox } from "@/components/SafetyBox";
+import { AdminOnly } from "@/components/AdminOnly";
 
 export const metadata = { title: "Criar anúncio" };
 
 export default async function Page() {
-  if (!(await currentUser())) redirect("/entrar?next=/anuncios/novo");
+  const me = await currentUser();
+  if (!me) redirect("/entrar?next=/anuncios/novo");
+  if (me.isAdmin) return <AdminOnly />;
   const groups = await leafCategories();
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-8 px-5 py-12">

@@ -1,6 +1,8 @@
 import "server-only";
 import { sql, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { strike } from "./ipban";
+import { clientIp } from "./request";
 
 export type ThrottleRule = { limit: number; windowSec: number; lockSec: number };
 
@@ -48,6 +50,8 @@ export async function hit(key: string, rule: ThrottleRule): Promise<ThrottleResu
   const row = res.rows[0];
   const until = row?.locked_until ? new Date(row.locked_until) : null;
   if (until && until.getTime() > Date.now()) {
+    // Passar limites é sinal de abuso: soma pontos ao IP (bloqueio automático aos 10).
+    try { await strike(await clientIp(), `limite ultrapassado: ${key.split(":").slice(0, 2).join(":")}`, 2); } catch { /* fora de um pedido */ }
     return { allowed: false, retryAfterSec: Math.ceil((until.getTime() - Date.now()) / 1000) };
   }
   return { allowed: true, retryAfterSec: 0 };

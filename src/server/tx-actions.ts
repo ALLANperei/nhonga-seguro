@@ -1,5 +1,7 @@
 "use server";
 
+import { ADMIN_ONLY } from "@/lib/roles";
+import { isAdminAccount } from "./avatar";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, isNull, sql, desc } from "drizzle-orm";
@@ -45,6 +47,7 @@ const createSchema = z.object({
 
 export async function createTxAction(_: FormState, fd: FormData): Promise<FormState> {
   const user = await me();
+  if (user.isAdmin) return { error: ADMIN_ONLY };
   const values = Object.fromEntries(["role", "title", "description", "deliveryTerms", "deliveryDays", "specialTerms", "counterpart", "listingId", "amount"]
     .map((k) => [k, str(fd, k, 3500)]));
   if (values.listingId) values.role = "buyer";
@@ -66,9 +69,10 @@ export async function createTxAction(_: FormState, fd: FormData): Promise<FormSt
     if (l.sellerId === user.id) return { error: "Não pode iniciar uma Nhonga no seu próprio anúncio.", values };
     listingId = l.id; counterpartId = l.sellerId; role = "buyer";
   } else if (d.counterpart) {
-    const [c] = await db.select({ id: schema.users.id, status: schema.users.status }).from(schema.users)
+    const [c] = await db.select({ id: schema.users.id, status: schema.users.status, email: schema.users.email, googleSub: schema.users.googleSub }).from(schema.users)
       .where(sql`lower(${schema.users.username}) = ${d.counterpart}`).limit(1);
     if (!c || c.status !== "active") return { fieldErrors: { counterpart: "Não encontrámos este nome de utilizador." }, values };
+    if (isAdminAccount(c)) return { fieldErrors: { counterpart: "Não é possível negociar com a conta da administração." }, values };
     if (c.id === user.id) return { fieldErrors: { counterpart: "Não pode negociar consigo mesmo." }, values };
     counterpartId = c.id;
   }
@@ -97,6 +101,7 @@ export async function createTxAction(_: FormState, fd: FormData): Promise<FormSt
 // ---------------- Convite ----------------
 export async function respondInviteAction(_: FormState, fd: FormData): Promise<FormState> {
   const user = await me();
+  if (user.isAdmin) return { error: ADMIN_ONLY };
   const accept = str(fd, "decision", 10) === "aceitar";
   const token = str(fd, "token", 100);
   let txId: string;

@@ -1,6 +1,6 @@
 import {
   pgTable, pgEnum, uuid, varchar, text, timestamp, integer, bigint, bigserial,
-  serial, jsonb, char, boolean, uniqueIndex, index, check,
+  serial, jsonb, char, boolean, smallint, uniqueIndex, index, check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -31,6 +31,8 @@ export const users = pgTable("users", {
   phoneVerifiedAt: timestamp("phone_verified_at", { withTimezone: true }),
   // Foto de perfil: WEBP 320x320, sem metadados, em base64. avatarVersion muda a cada troca (para o cache).
   avatar: text("avatar"),
+  bio: varchar("bio", { length: 300 }),
+  verified: boolean("verified").notNull().default(false), // "Vendedor verificado" — dado pela administração
   avatarVersion: integer("avatar_version").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -75,6 +77,7 @@ export const categories = pgTable("categories", {
   id: serial("id").primaryKey(),
   slug: varchar("slug", { length: 60 }).notNull().unique(),
   name: varchar("name", { length: 80 }).notNull(),
+  description: text("description"),
   parentId: integer("parent_id"),
   sortOrder: integer("sort_order").notNull().default(0),
 });
@@ -91,6 +94,9 @@ export const listings = pgTable("listings", {
   reviewNote: text("review_note"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   publishedAt: timestamp("published_at", { withTimezone: true }),
+  views: integer("views").notNull().default(0),
+  featured: boolean("featured").notNull().default(false), // "Destaque" — escolhido pela administração
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("listings_status_idx").on(t.status, t.publishedAt),
   index("listings_category_idx").on(t.categoryId),
@@ -310,4 +316,60 @@ export const gatewayEvents = pgTable("gateway_events", {
   type: varchar("type", { length: 60 }).notNull(),
   livemode: boolean("livemode").notNull(),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ---------- Bloqueio de IP ----------
+export const ipBans = pgTable("ip_bans", {
+  ip: varchar("ip", { length: 64 }).primaryKey(),
+  reason: text("reason").notNull(),
+  level: integer("level").notNull().default(1), // 1: 1 h · 2: 24 h · 3+: 7 dias
+  until: timestamp("until", { withTimezone: true }).notNull(),
+  createdBy: uuid("created_by"), // null = automático
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ---------- Avaliações (depois de uma Nhonga concluída) ----------
+export const reviews = pgTable("reviews", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  txId: uuid("tx_id").notNull().references(() => transactions.id),
+  reviewerId: uuid("reviewer_id").notNull().references(() => users.id),
+  revieweeId: uuid("reviewee_id").notNull().references(() => users.id),
+  role: varchar("role", { length: 10 }).notNull(), // papel de quem é avaliado: seller | buyer
+  rating: smallint("rating").notNull(),
+  comment: varchar("comment", { length: 500 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("reviews_tx_reviewer_uq").on(t.txId, t.reviewerId),
+  index("reviews_reviewee_idx").on(t.revieweeId, t.createdAt),
+  check("reviews_rating_range", sql`${t.rating} between 1 and 5`),
+]);
+
+// ---------- Pedidos de compra ("procuro…") ----------
+export const purchaseRequests = pgTable("purchase_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  buyerId: uuid("buyer_id").notNull().references(() => users.id),
+  categoryId: integer("category_id").notNull().references(() => categories.id),
+  title: varchar("title", { length: 120 }).notNull(),
+  description: text("description").notNull(),
+  budgetMinCents: bigint("budget_min_cents", { mode: "number" }),
+  budgetMaxCents: bigint("budget_max_cents", { mode: "number" }),
+  status: varchar("status", { length: 10 }).notNull().default("open"), // open | closed | removed
+  views: integer("views").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("preq_status_idx").on(t.status, t.createdAt)]);
+
+// ---------- Pedidos de recuperação de conta ----------
+export const recoveryRequests = pgTable("recovery_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: varchar("email", { length: 254 }).notNull(),
+  username: varchar("username", { length: 30 }),
+  contact: varchar("contact", { length: 60 }).notNull(),
+  details: text("details").notNull(),
+  ip: varchar("ip", { length: 64 }),
+  status: varchar("status", { length: 10 }).notNull().default("open"), // open | done
+  handledBy: uuid("handled_by"),
+  handledAt: timestamp("handled_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

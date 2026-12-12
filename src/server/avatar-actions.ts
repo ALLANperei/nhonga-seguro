@@ -32,5 +32,5 @@ export async function removeAvatarAction(): Promise<FormState> {
   await db.update(schema.users).set({ avatar: null, avatarVersion: 0, updatedAt: new Date() }).where(eq(schema.users.id, me.id));
   await audit({ actorUserId: me.id, action: "user.avatar_removed", entityType: "user", entityId: me.id, ip: await clientIp() });
   revalidatePath("/", "layout");
-  redirect("/conta?foto=removida");
+  redirect("/perfil?foto=removida");
 }

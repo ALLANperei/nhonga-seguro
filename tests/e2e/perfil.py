@@ -10,7 +10,7 @@ def login(b,email,w=390):
 with sync_playwright() as pw:
     b=pw.chromium.launch(); errs=[]
     u=login(b,"foto@teste.com"); u.on("console", lambda m: errs.append(m.text) if m.type=="error" else None)
-    check("secção 'Foto de perfil' na conta", u.get_by_text("Foto de perfil").count()>0)
+    u.goto(B+"/perfil"); check("secção 'Foto de perfil' no perfil", u.get_by_text("Foto de perfil").count()>0)
     u.set_input_files("label:has-text('Escolher foto') input[type=file]","/tmp/rosto.jpg")
     u.wait_for_selector("img[alt='Pré-visualização']", timeout=8000)
     u.get_by_role("button",name="Guardar foto").click(); u.wait_for_selector("text=Foto de perfil guardada", timeout=10000)
@@ -27,7 +27,7 @@ with sync_playwright() as pw:
     lid=re.search(r"/anuncios/([0-9a-f-]{36})",u.url).group(1)
     adm=login(b,"admin@teste.com",1280)
     check("admin: símbolo Nhonga no cabeçalho", adm.locator("header [title='Nhonga Seguro']").count()==1)
-    adm.goto(B+"/conta"); check("admin: texto do símbolo na conta", adm.get_by_text("aparece sempre com o símbolo").count()==1)
+    adm.goto(B+"/conta"); check("admin: conta só de administração", adm.get_by_text("Esta é a conta de administração").count()==1)
     adm.screenshot(path="/home/claude/e2e/perfil-admin.png")
     adm.goto(B+"/admin"); adm.get_by_role("button",name="Publicar").first.click(); time.sleep(2)
     an=b.new_context(viewport={"width":390,"height":900}).new_page()
@@ -45,11 +45,11 @@ with sync_playwright() as pw:
         print("sala:", str(e)[:200]); comp.screenshot(path="/home/claude/e2e/perfil-sala-erro.png", full_page=True); check("sala mostra foto do vendedor", False)
     # admin não pode mudar a foto (servidor)
     # remover
-    u.goto(B+"/conta"); u.get_by_role("button",name="Remover foto").click(); u.wait_for_url("**foto=removida", timeout=10000)
+    u.goto(B+"/perfil"); u.get_by_role("button",name="Remover foto").click(); u.wait_for_url("**foto=removida", timeout=10000)
     check("foto removida", psql(f"select avatar is null and avatar_version=0 from users where id='{uid}'")=="t")
     check("sem foto: 404", b.new_context().new_page().goto(f"{B}/api/avatar/{uid}?v=1").status==404)
     # ficheiro falso
-    u.reload(); u.evaluate("""()=>{const i=document.querySelector('input[name=avatar]');const dt=new DataTransfer();dt.items.add(new File(['<svg onload=alert(1)>'],'x.jpg',{type:'image/jpeg'}));i.files=dt.files;}""")
+    u.goto(B+"/perfil"); u.evaluate("""()=>{const i=document.querySelector('input[name=avatar]');const dt=new DataTransfer();dt.items.add(new File(['<svg onload=alert(1)>'],'x.jpg',{type:'image/jpeg'}));i.files=dt.files;}""")
     u.get_by_role("button",name="Guardar foto").click(); u.wait_for_selector("text=Só aceitamos fotos", timeout=8000); check("ficheiro falso recusado", True)
     check("sem scroll horizontal (390px)", u.evaluate("document.documentElement.scrollWidth")<=390)
     check("sem erros CSP", not any("Content Security Policy" in x for x in errs))

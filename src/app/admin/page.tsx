@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
+import { escapeLike } from "@/server/listings";
+import { SearchBox } from "@/components/SearchBox";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/server/session";
 import { reviewListingAction } from "@/server/tx-actions";
@@ -13,7 +15,7 @@ import { STATUS_LABEL, STATUS_TONE, type TxStatus } from "@/lib/tx-rules";
 
 export const metadata = { title: "Administração" };
 
-export default async function Admin({ searchParams }: { searchParams: Promise<{ apagado?: string }> }) {
+export default async function Admin({ searchParams }: { searchParams: Promise<{ apagado?: string; q?: string }> }) {
   await requireAdmin();
   const sp = await searchParams;
   const attention: TxStatus[] = ["payment_under_review", "release_pending", "refund_pending", "dispute_open"];
@@ -33,7 +35,8 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
              coalesce((select sum(gateway_fee_cents) from payments where provider = 'riha' and status = 'confirmed'), 0)::text as fees`),
     db.select({ id: schema.listings.id, title: schema.listings.title, priceCents: schema.listings.priceCents, status: schema.listings.status, seller: schema.users.displayName })
       .from(schema.listings).innerJoin(schema.users, eq(schema.users.id, schema.listings.sellerId))
-      .where(ne(schema.listings.status, "pending_review")).orderBy(desc(schema.listings.createdAt)).limit(100),
+      .where(sp.q ? and(ne(schema.listings.status, "pending_review"), or(ilike(schema.listings.title, `%${escapeLike(sp.q.slice(0, 80))}%`), ilike(schema.users.displayName, `%${escapeLike(sp.q.slice(0, 80))}%`))) : ne(schema.listings.status, "pending_review"))
+      .orderBy(desc(schema.listings.createdAt)).limit(100),
   ]);
   const t = totals.rows[0];
   const what: Partial<Record<TxStatus, string>> = { payment_under_review: "Verificar comprovativo", release_pending: "Transferir ao vendedor", refund_pending: "Reembolsar comprador", dispute_open: "Decidir disputa" };
@@ -41,7 +44,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
     <main className="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-3xl font-extrabold tracking-tight">Administração</h1>
-        <ButtonLink href="/admin/configuracao" variant="secondary">Números de pagamento e comissão</ButtonLink>
+        <div className="flex flex-wrap gap-2"><ButtonLink href="/admin/seguranca" variant="secondary">Segurança e bloqueios</ButtonLink><ButtonLink href="/admin/configuracao" variant="secondary">Números de pagamento e comissão</ButtonLink></div>
       </div>
       {sp.apagado && <Alert kind="ok">Anúncio apagado. O vendedor foi avisado.</Alert>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -91,6 +94,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
 
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-bold">Todos os anúncios ({allListings.length})</h2>
+        <SearchBox action="/admin" scope="anuncios" placeholder="Procurar anúncio ou vendedor" defaultValue={sp.q} />
         {allListings.length === 0 ? <Card className="p-6 text-muted">Ainda não há anúncios publicados.</Card> : (
           <ul className="flex flex-col gap-2">
             {allListings.map((l) => (
@@ -109,7 +113,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-xl font-bold">Transações recentes</h2>
+        <h2 id="transacoes" className="scroll-mt-24 text-xl font-bold">Transações recentes</h2>
         <ul className="flex flex-col gap-2">
           {recent.map((x) => (
             <li key={x.id}><Link href={`/t/${x.ref}`} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-ink-900 p-3.5 text-white hover:border-line-strong">

@@ -1,6 +1,8 @@
 import { db, schema } from "@/db";
 import { rihaEnabled } from "@/lib/env";
 import { settleSession, verifySignature } from "@/server/riha";
+import { strike } from "@/server/ipban";
+import { ipFromHeaders } from "@/lib/ip";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +11,10 @@ export async function POST(req: Request) {
   if (!rihaEnabled()) return new Response("desligado", { status: 404 });
   const raw = await req.text();
   if (raw.length > 64_000) return new Response("grande demais", { status: 413 });
-  if (!verifySignature(raw, req.headers.get("riha-signature"))) return new Response("assinatura inválida", { status: 400 });
+  if (!verifySignature(raw, req.headers.get("riha-signature"))) {
+    await strike(ipFromHeaders(req.headers), "webhook RIHA com assinatura falsa", 3);
+    return new Response("assinatura inválida", { status: 400 });
+  }
   let evt: { id?: string; type?: string; livemode?: boolean; data?: { object?: { id?: string; source?: { checkout_session?: string } } } };
   try { evt = JSON.parse(raw); } catch { return new Response("json inválido", { status: 400 }); }
   if (!evt.id || !evt.type) return new Response("evento inválido", { status: 400 });

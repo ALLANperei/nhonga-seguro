@@ -58,7 +58,7 @@ export function ImagePicker({ error }: { error?: string }) {
             <img src={u} alt={`Foto ${i + 1}`} className="size-full object-cover" />
             {i === 0 && <span className="absolute left-1 top-1 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-bold">Principal</span>}
             <button type="button" aria-label={`Remover foto ${i + 1}`} onClick={() => setFiles((p) => p.filter((_, j) => j !== i))}
-              className="absolute right-1 top-1 flex size-8 items-center justify-center rounded-full bg-black/75 text-lg leading-none text-white hover:bg-brand">×</button>
+              className="absolute right-1 top-1 flex size-8 items-center justify-center rounded-full bg-black/75 text-lg leading-none text-on-brand hover:bg-brand">×</button>
           </div>
         ))}
         {files.length < MAX && (

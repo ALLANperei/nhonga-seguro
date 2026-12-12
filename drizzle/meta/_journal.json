@@ -36,6 +36,13 @@
       "when": 1797091810997,
       "tag": "0004_riha",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797101742585,
+      "tag": "0005_melhorias_swapd",
+      "breakpoints": true
     }
   ]
 }

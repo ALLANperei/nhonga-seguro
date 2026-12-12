@@ -12,7 +12,7 @@ def login(b, email, w=390):
     p.goto(B + "/entrar"); p.fill("input[name=email]", email); p.get_by_role("button", name="Entrar como teste").click()
     p.wait_for_url("**/conta**"); return p
 def profile(p, username, phone):
-    p.goto(B + "/conta"); p.fill("#username", username); p.fill("#contactPhone", phone)
+    p.goto(B + "/perfil"); p.fill("#username", username); p.fill("#contactPhone", phone)
     p.get_by_role("button", name="Guardar perfil").click(); p.wait_for_selector("text=Perfil guardado")
 def act(p, name, wait_text=None):
     p.get_by_role("button", name=name, exact=True).first.click()

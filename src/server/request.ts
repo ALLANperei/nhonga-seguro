@@ -1,14 +1,10 @@
 import "server-only";
 import { headers } from "next/headers";
+import { ipFromHeaders } from "@/lib/ip";
 
-/** IP do cliente. Só confia em x-forwarded-for se TRUST_PROXY=1 (atrás de um proxy conhecido). */
+/** IP do cliente (ver src/lib/ip.ts: no Render usa o cabeçalho da Cloudflare, que não se falsifica). */
 export async function clientIp(): Promise<string> {
-  const h = await headers();
-  if (process.env.TRUST_PROXY === "1") {
-    const fwd = h.get("x-forwarded-for")?.split(",")[0]?.trim();
-    if (fwd && fwd.length <= 64) return fwd;
-  }
-  return h.get("x-real-ip")?.slice(0, 64) ?? "desconhecido";
+  return ipFromHeaders(await headers());
 }
 
 export async function userAgent(): Promise<string> {

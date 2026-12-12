@@ -106,6 +106,19 @@ nos URLs, acesso a anúncio de outra pessoa, bloqueio por força bruta, recupera
 
 O plano gratuito do Render adormece após 15 minutos sem visitas; a primeira visita seguinte demora ~1 minuto.
 
+## Versão 3 (dezembro de 2026)
+
+- **Bloqueio automático de IP** (src/server/ipban.ts + src/middleware.ts em runtime Node): sinais de ataque somam pontos por IP (procura de .env/WordPress/PHP, injeção no endereço, limites ultrapassados, abrir Nhongas alheias, webhooks com assinatura falsa, entradas Google inválidas). 10 pontos em 10 min → bloqueio 1 h, depois 24 h, depois 7 dias. /admin/seguranca mostra, bloqueia e desbloqueia. Nunca bloqueia /api/saude, o webhook, o próprio servidor nem a conta de administração. O IP vem de CF-Connecting-IP (Cloudflare do Render); o X-Forwarded-For não é de confiança.
+- **Tema claro/escuro**: cookie `tema`, `data-theme` no `<html>`, cores em globals.css (`--color-white` é a cor do texto; `text-on-brand` é sempre branco).
+- **Navegação**: barra inferior no telemóvel com VENDER ao centro; menu do avatar com Perfil, Conta e Sair; "Adicionar atalho" em vez de "Instalar app".
+- **Contas**: /entrar (Iniciar sessão), /registar (Criar conta), /recuperar (pedido de recuperação → admin), /perfil (foto, dados, anúncios, pedidos) separado de /conta (como entra, sessões, preferências). "Terminar sessão em todos os dispositivos" sai logo; os outros dispositivos saem em ~20 s (SessionWatch + /api/sessao).
+- **Administração só administra**: não cria anúncios, pedidos nem Nhongas, não aceita convites e ninguém negoceia com ela (src/lib/roles.ts).
+- **Pesquisa**: SearchBox com sugestões enquanto escreve (/api/sugestoes) e histórico local; /pesquisa (tudo), /utilizadores, /u/[nome] (perfil público).
+- **Marketplace**: filtros por categoria, preço, data, só com fotos, só verificados, só destaque; ordenar por preço, mais vistos, mais bem avaliados; vista em lista (estilo fórum) ou grelha.
+- **Inspirado no Swapd**: /categorias com descrições e contagens; etiquetas (Destaque, Vendedor verificado, Novo, Popular); visualizações; avaliações de 1 a 5 estrelas depois de Nhongas concluídas; /pedidos (pedidos de compra) com "Tenho isto: propor Nhonga".
+- **Notificações** mostram o título, a referência e o estado da Nhonga.
+- Testes: tests/e2e/novidades.py (52 verificações).
+
 ## Pagamentos automáticos: RIHA (riha.co.mz)
 
 - Ligado quando existem `RIHA_SECRET_KEY` (sk_test_… ou sk_live_…) e `RIHA_WEBHOOK_SECRET` (whsec_…). Sem elas, fica o pagamento manual por comprovativo.

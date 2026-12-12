@@ -13,7 +13,7 @@ function Rules({ title, items }: { title: string; items: { t: string; d: string 
       <ol className="flex flex-col gap-2.5">
         {items.map((r, i) => (
           <li key={r.t} className="flex gap-3 rounded-xl border border-line bg-ink-900 p-4">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#A7192D] text-sm font-extrabold text-white">{i + 1}</span>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-extrabold text-on-brand">{i + 1}</span>
             <div><p className="font-bold text-white">{r.t}</p><p className="mt-0.5 text-sm leading-relaxed text-snow">{r.d}</p></div>
           </li>
         ))}
@@ -38,7 +38,7 @@ export default function Seguranca() {
           [auto ? "Confirmação automática" : "Verificação na conta oficial", auto ? "Pagamentos M-Pesa, e-Mola e BIM pelo RIHA são confirmados sozinhos, sem comprovativos." : "Cada pagamento é verificado pela equipa no extrato oficial."],
           ["Tudo registado", "Acordos, mensagens e provas ficam na sala e não podem ser apagados."],
         ].map(([t, d]) => (
-          <div key={t} className="rounded-xl border border-brand/35 bg-[#3B0710]/40 p-4"><p className="font-extrabold text-white">{t}</p><p className="mt-1 text-sm text-snow">{d}</p></div>
+          <div key={t} className="rounded-xl border border-brand/35 bg-burgundy/40 p-4"><p className="font-extrabold text-white">{t}</p><p className="mt-1 text-sm text-snow">{d}</p></div>
         ))}
       </section>
 

@@ -11,7 +11,7 @@ export function LogoMark({ size = 36 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true" className="shrink-0">
       <g><Arc color="#A7192D" /></g>
-      <g transform="rotate(180 50 50)"><Arc color="#FFFFFF" /></g>
+      <g transform="rotate(180 50 50)"><Arc color="var(--color-white)" /></g>
     </svg>
   );
 }

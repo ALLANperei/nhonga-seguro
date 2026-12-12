@@ -8,7 +8,7 @@ KEY = "sk_test_mock123"; WHSEC = "whsec_mock456"; WEBHOOK = "http://localhost:31
 S, P, IDEM, CFG, SENT = {}, {}, {}, {"webhook": True}, []
 FAIL = {"0000": "pin_incorrect", "1111": "insufficient_funds", "2222": "customer_timeout", "3333": "customer_cancelled", "4444": "operator_unavailable"}
 rid = lambda p: p + "".join(random.choices(string.ascii_uppercase + string.digits, k=8))
-counter = [0]
+counter = [random.randint(1000, 999000)]
 
 def sign(body, t=None, secret=WHSEC):
     t = str(int(time.time()) if t is None else t)
@@ -78,7 +78,7 @@ class H(BaseHTTPRequestHandler):
             fail = FAIL.get(phone[-4:])
             counter[0] += 1
             pid = rid("pay_")
-            p = {"id": pid, "object": "payment", "reference": f"{s.get('reference_prefix') or 'RH'}-{counter[0]:04d}", "status": "failed" if fail else "succeeded",
+            p = {"id": pid, "object": "payment", "reference": f"{s.get('reference_prefix') or 'RH'}-{counter[0]:06d}", "status": "failed" if fail else "succeeded",
                  "amount": s["amount"], "fee": round(s["amount"] * 0.06), "net": s["amount"] - round(s["amount"] * 0.06), "currency": "MZN",
                  "payment_method": {"type": method, method: {"phone_last4": phone[-4:]}}, "failure_code": fail,
                  "source": {"type": "api_checkout", "checkout_session": s["id"]}, "client_reference_id": s["client_reference_id"], "metadata": s["metadata"], "livemode": False}

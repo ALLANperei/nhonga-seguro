@@ -1,3 +1,5 @@
+import { strike } from "./ipban";
+import { clientIp } from "./request";
 import "server-only";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -20,6 +22,8 @@ export async function loadTxFor(ref: string, me: CurrentUser): Promise<{ tx: Tx;
   if (tx.buyerId === me.id) return { tx, role: "buyer" };
   if (tx.sellerId === me.id) return { tx, role: "seller" };
   if (me.isAdmin) return { tx, role: "admin" };
+  // Tentar abrir a Nhonga de outras pessoas é sinal de ataque.
+  await strike(await clientIp(), "tentou abrir a Nhonga de outra pessoa", 2);
   return null;
 }
 

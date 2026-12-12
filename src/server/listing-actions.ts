@@ -13,6 +13,7 @@ import { hit } from "./throttle";
 import { type FormState, str } from "./forms";
 import { processListingImages } from "./images";
 import { notify } from "./tx";
+import { ADMIN_ONLY } from "@/lib/roles";
 
 const MAX_PRICE_CENTS = 100_000_000_00; // 100 milhões MT: acima disto, pedir revisão manual
 
@@ -26,6 +27,7 @@ const listingSchema = z.object({
 export async function createListingAction(_: FormState, fd: FormData): Promise<FormState> {
   const me = await currentUser();
   if (!me) redirect("/entrar?next=/anuncios/novo");
+  if (me.isAdmin) return { error: ADMIN_ONLY };
 
   const values = {
     title: str(fd, "title", 200), description: str(fd, "description", 6000), categoryId: str(fd, "categoryId", 10),
@@ -101,6 +103,6 @@ export async function deleteListingAction(_: FormState, fd: FormData): Promise<F
   if (byAdmin) {
     await notify([l.sellerId], null, `O seu anúncio "${l.title}" foi removido pela administração.`);
   }
-  revalidatePath("/marketplace"); revalidatePath("/conta"); revalidatePath("/admin"); revalidatePath("/");
-  redirect(byAdmin ? "/admin?apagado=1" : "/conta?apagado=1");
+  revalidatePath("/marketplace"); revalidatePath("/perfil"); revalidatePath("/admin"); revalidatePath("/");
+  redirect(byAdmin ? "/admin?apagado=1" : "/perfil?apagado=1");
 }

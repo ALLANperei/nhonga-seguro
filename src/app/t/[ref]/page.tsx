@@ -20,6 +20,9 @@ import { formatMzn } from "@/lib/money";
 import { formatMzPhone } from "@/lib/phone";
 import { fmtDateTime } from "@/lib/dates";
 import { env } from "@/lib/env";
+import { ReviewForm } from "@/components/ReviewForm";
+import { Stars } from "@/components/Stars";
+import { myReviewFor } from "@/server/reviews";
 import { CAN, DISPUTE_REASONS, PROVIDER_LABEL, STATUS_LABEL, STATUS_TONE, type TxStatus } from "@/lib/tx-rules";
 
 export const metadata = { title: "Sala de transação" };
@@ -63,6 +66,7 @@ export default async function Room({ params, searchParams }: { params: Promise<{
   const other = role === "buyer" ? seller : role === "seller" ? buyer : null;
   const myAccepted = agreement && (role === "buyer" ? agreement.buyerAcceptedAt : role === "seller" ? agreement.sellerAcceptedAt : null);
   const pendingPayment = payments.find((p) => p.status === "submitted");
+  const myReview = st === "completed" && isParty ? await myReviewFor(tx.id, me.id) : null;
   const inviteLink = sp.convite && /^[A-Za-z0-9_-]{20,64}$/.test(sp.convite) ? `${env().APP_URL}/convite/${sp.convite}` : null;
 
   return (
@@ -98,6 +102,12 @@ export default async function Room({ params, searchParams }: { params: Promise<{
           </Card>
         )}
 
+        {st === "completed" && isParty && (
+          <Card className="flex flex-col gap-3 p-5">
+            <h2 className="text-lg font-bold">{myReview ? "A sua avaliação" : `Avalie ${role === "buyer" ? "o vendedor" : "o comprador"}`}</h2>
+            {myReview ? <><Stars value={myReview.rating} />{myReview.comment && <p className="text-sm text-snow">&ldquo;{myReview.comment}&rdquo;</p>}</> : <ReviewForm txId={tx.id} who={other?.name ?? "a outra parte"} />}
+          </Card>
+        )}
         {sp.pago && role === "buyer" && <Alert kind="ok"><b>Pagamento recebido e confirmado.</b> O dinheiro fica guardado pela Nhonga até confirmar a entrega.</Alert>}
         {/* Próximo passo */}
         <NextStep st={st} role={role} myAccepted={!!myAccepted} hasOther={!!other} auto={rihaEnabled()} />
